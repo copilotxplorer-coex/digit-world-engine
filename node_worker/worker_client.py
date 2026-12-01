@@ -148,7 +148,15 @@ class WorkerClient:
             peer
             if peer is not None
             else HttpPeer(
-                self.central_url
+                self.central_url,
+                rpc_path=(
+                    "/"
+                    if self.require_ticket
+                    else "/rpc"
+                ),
+                user_agent=(
+                    "DigitWorldWorker/1"
+                ),
             )
         )
 
@@ -552,19 +560,65 @@ class WorkerClient:
             ),
         }
 
+    def _action_name(
+        self,
+        legacy_action,
+    ):
+        if not isinstance(
+            legacy_action,
+            str,
+        ):
+            raise TypeError(
+                "legacy_action must be a string"
+            )
+
+        if not self._worker_session_token:
+            return legacy_action
+
+        public_actions = {
+            "heartbeat":
+                "worker_heartbeat",
+            "poll_work":
+                "worker_poll",
+            "submit_work":
+                "worker_submit",
+            "worker_reward":
+                "worker_reward",
+            "worker_detach":
+                "worker_detach",
+        }
+
+        public_action = (
+            public_actions.get(
+                legacy_action
+            )
+        )
+
+        if public_action is None:
+            raise ValueError(
+                "Unsupported public Worker action: "
+                + legacy_action
+            )
+
+        return public_action
+
     def _run_once(self):
         session_fields = (
             self._session_fields()
         )
 
         self.central.call(
-            "heartbeat",
+            self._action_name(
+                "heartbeat"
+            ),
             node_id=self.node_id,
             **session_fields,
         )
 
         work = self.central.call(
-            "poll_work",
+            self._action_name(
+                "poll_work"
+            ),
             node_id=self.node_id,
             **session_fields,
         )
@@ -593,7 +647,9 @@ class WorkerClient:
 
         submit_result = (
             self.central.call(
-                "submit_work",
+                self._action_name(
+                    "submit_work"
+                ),
                 node_id=self.node_id,
                 work_id=work_id,
                 result=result,

@@ -1,7 +1,9 @@
 """Key-only CLI. Secrets are prompted without echo; no legacy login or profiles."""
 import argparse
 import getpass
+import hashlib
 import json
+import time
 import shlex
 import threading
 import urllib.request
@@ -59,13 +61,80 @@ def main():
     stop=threading.Event()
     worker=None
 
-    def start_worker():
+    def start_worker(
+        login_result,
+    ):
         nonlocal worker
 
-        if worker is None:
-            worker = WorkerClient(
-                node_id="PC-WORKER-01",
+        if not isinstance(
+            login_result,
+            dict,
+        ):
+            raise ValueError(
+                "Invalid login response"
             )
+
+        worker_ticket = (
+            login_result.get(
+                "worker_ticket"
+            )
+        )
+
+        player_id = (
+            login_result.get(
+                "player_id"
+            )
+        )
+
+        if not isinstance(
+            worker_ticket,
+            str,
+        ) or not worker_ticket:
+            raise ValueError(
+                "Worker Ticket is unavailable"
+            )
+
+        if not isinstance(
+            player_id,
+            str,
+        ) or not player_id:
+            raise ValueError(
+                "Worker identity is unavailable"
+            )
+
+        #
+        # node_id identifies this CLI Worker instance.
+        # It is not used as the Reward owner.
+        #
+        node_suffix = hashlib.sha256(
+            (
+                player_id
+                + ":"
+                + str(
+                    time.time_ns()
+                )
+            ).encode(
+                "utf-8"
+            )
+        ).hexdigest()[:16]
+
+        node_id = (
+            "CLI-WORKER-"
+            + node_suffix
+        )
+
+        if worker is not None:
+            stop_worker()
+
+        worker = WorkerClient(
+            central_url=(
+                "https://game.2in.xyz/worker/"
+            ),
+            node_id=node_id,
+            worker_ticket=worker_ticket,
+            require_ticket=True,
+            poll_interval=0.5,
+        )
 
         result = worker.start()
 
@@ -243,7 +312,9 @@ def main():
                     )
 
                     try:
-                        start_worker()
+                        start_worker(
+                            result
+                        )
                     except Exception as exc:
                         print(
                             'Worker start failed: '

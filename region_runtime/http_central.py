@@ -79,7 +79,7 @@ def serve(
     db_path,
     node_keys,
     verifier_key,
-    host="0.0.0.0",
+    host="127.0.0.1",
     port=9001,
 ):
     store = RegionStore(
@@ -1043,6 +1043,6 @@ if __name__ == "__main__":
             "C": b"C" * 32,
         },
         verifier_key=b"V" * 32,
-        host="0.0.0.0",
+        host="127.0.0.1",
         port=9001,
     )

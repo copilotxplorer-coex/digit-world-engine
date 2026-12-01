@@ -32,6 +32,79 @@ class AccountMixin:
         if s['online'] and s['logout_requested']:raise ValueError('Wait for logout to finish before switching Client')
         if self._combat(pid):raise ValueError('Cannot switch Client during Combat')
         if self._actor(pid)['state'] in ('stun','stagger','freeze'):raise ValueError('Cannot switch Client in current state')
+    def _reject_active_login(
+        self,
+        pid,
+        *,
+        active_seconds=30,
+    ):
+        if not isinstance(
+            active_seconds,
+            (int, float),
+        ):
+            raise TypeError(
+                "active_seconds must be numeric"
+            )
+
+        if (
+            active_seconds <= 0
+            or active_seconds > 300
+        ):
+            raise ValueError(
+                "active_seconds is outside "
+                "the allowed range"
+            )
+
+        session = self.db.execute(
+            (
+                "SELECT "
+                "online, "
+                "last_seen, "
+                "logout_requested "
+                "FROM sessions "
+                "WHERE owner=?"
+            ),
+            (
+                pid,
+            ),
+        ).fetchone()
+
+        if not session:
+            return
+
+        if not session["online"]:
+            return
+
+        if session["logout_requested"]:
+            raise ValueError(
+                "ACCOUNT_SESSION_ACTIVE"
+            )
+
+        last_seen = session[
+            "last_seen"
+        ]
+
+        if last_seen is None:
+            return
+
+        now = self.clock()
+
+        age = (
+            float(now)
+            - float(last_seen)
+        )
+
+        #
+        # A connected CLI refreshes last_seen.
+        # Reject another Login while that activity
+        # is still fresh. If the Client crashed,
+        # recovery is allowed after this window.
+        #
+        if age <= active_seconds:
+            raise ValueError(
+                "ACCOUNT_SESSION_ACTIVE"
+            )
+
     def _rotate_control(
         self,
         pid,

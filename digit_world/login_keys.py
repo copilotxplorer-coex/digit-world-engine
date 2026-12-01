@@ -31,7 +31,16 @@ def action(w,token,name,a):
         if set(a)!={'key'}:raise ValueError('Key only; unsupported fields')
         d=digest(a.get('key'));row=w.db.execute('SELECT owner FROM login_keys WHERE digest=?',(d,)).fetchone()
         if not row:raise ValueError('Invalid Login Key')
-        w._control_allowed(row['owner']);return w._rotate_control(row['owner'])
+        owner = row["owner"]
+        w._reject_active_login(
+            owner
+        )
+        w._control_allowed(
+            owner
+        )
+        return w._rotate_control(
+            owner
+        )
     if name=='key_register':
         if set(a)!={'name','ack_key_loss'} or a.get('ack_key_loss') is not True:raise ValueError(WARNING)
         from .social import clean_text

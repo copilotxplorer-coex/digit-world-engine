@@ -1,0 +1,431 @@
+"""Keyboard and mouse terminal interface for Digit World."""
+import subprocess
+import threading
+from textual import work
+from textual.app import App, ComposeResult
+from textual.binding import Binding
+from textual.containers import Horizontal, Vertical
+from textual.screen import ModalScreen
+from textual.widgets import Button, Input, Label, ListItem, ListView, RichLog, Static
+from .tui_client import DEFAULT_GAME_URL, TuiClient
+from .tui_widgets import MenuLabel, WorldView
+from .tui_world import deduplicate_lines, event_lines
+
+class LoginScreen(ModalScreen):
+    CSS = """
+    LoginScreen { align: center middle; }
+    #login-box {
+        width: 72;
+        height: 15;
+        border: round white;
+        padding: 1 2;
+        background: black;
+    }
+    #login-key { margin-top: 1; }
+    #login-actions { height: 5; margin-top: 1; }
+    #login-actions Button {
+        width: 1fr;
+        height: 3;
+        min-width: 16;
+        color: white;
+        background: #1f1f1f;
+        border: tall #666666;
+    }
+    #login-actions Button:hover,
+    #login-actions Button:focus {
+        color: white;
+        background: #005f87;
+        border: tall cyan;
+        text-style: bold;
+    }
+    #login { background: #005faf; }
+    #create { background: #3a3a00; }
+    """
+    def compose(self) -> ComposeResult:
+        with Vertical(id='login-box'):
+            yield Label('Digit World Login')
+            yield Label('Login Key is hidden and never written to the log.')
+            yield Input(password=True, placeholder='DWK1_...', id='login-key')
+            with Horizontal(id='login-actions'):
+                yield Button('Login', id='login', variant='primary')
+                yield Button('Create New Key', id='create')
+                yield Button('Quit', id='cancel')
+    def on_mount(self):
+        self.query_one('#login-key', Input).focus()
+    def on_input_submitted(self, event):
+        self.dismiss(
+            {
+                'action': 'login',
+                'key': event.value.strip(),
+            }
+        )
+
+    def on_button_pressed(self, event):
+        if event.button.id == 'login':
+            self.dismiss(
+                {
+                    'action': 'login',
+                    'key': self.query_one('#login-key', Input).value.strip(),
+                }
+            )
+        elif event.button.id == 'create':
+            self.dismiss({'action': 'create'})
+        else:
+            self.dismiss(None)
+
+class RegisterNameScreen(ModalScreen):
+    CSS = "RegisterNameScreen { align: center middle; } #register-box { width: 64; height: 12; border: round white; padding: 1 2; background: black; } #register-actions { height: 3; margin-top: 1; } #register-actions Button { width: 1fr; }"
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id='register-box'):
+            yield Label('Create New Login Key')
+            yield Label('Enter a character name. The generated key cannot be recovered if lost.')
+            yield Input(placeholder='Character name', id='register-name', max_length=32)
+            with Horizontal(id='register-actions'):
+                yield Button('Create', id='create', variant='primary')
+                yield Button('Back', id='back')
+
+    def on_mount(self):
+        self.query_one('#register-name', Input).focus()
+
+    def on_input_submitted(self, event):
+        self.dismiss(event.value.strip())
+
+    def on_button_pressed(self, event):
+        if event.button.id == 'create':
+            self.dismiss(self.query_one('#register-name', Input).value.strip())
+        else:
+            self.dismiss(None)
+
+
+class SaveKeyScreen(ModalScreen):
+    CSS = """
+    SaveKeyScreen { align: center middle; }
+    #save-key-box {
+        width: 82;
+        height: 21;
+        border: round yellow;
+        padding: 1 2;
+        background: black;
+    }
+    #new-key {
+        height: 3;
+        border: solid white;
+        padding: 0 1;
+        color: yellow;
+        text-style: bold;
+    }
+    #copy-status { height: 2; color: cyan; }
+    #save-actions { height: 5; margin-top: 1; }
+    #save-actions Button {
+        width: 1fr;
+        height: 3;
+        min-width: 16;
+        color: white;
+        background: #1f1f1f;
+        border: tall #666666;
+    }
+    #save-actions Button:hover,
+    #save-actions Button:focus {
+        color: white;
+        background: #005f87;
+        border: tall cyan;
+        text-style: bold;
+    }
+    #copy-key { background: #005faf; }
+    #confirm { background: #5f5f00; }
+    """
+
+    def __init__(self, login_key):
+        super().__init__()
+        self.login_key = login_key
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id='save-key-box'):
+            yield Label('Save this Login Key now')
+            yield Label('This key is shown once. If the key is lost, the account cannot be recovered.')
+            yield Static(self.login_key, id='new-key')
+            yield Label('Copy and save the complete key, then select “I Saved It”.')
+            yield Static('', id='copy-status')
+            with Horizontal(id='save-actions'):
+                yield Button('Copy Key', id='copy-key', variant='primary')
+                yield Button('I Saved It', id='confirm', variant='warning')
+                yield Button('Cancel', id='cancel')
+
+    def _copy_key_to_clipboard(self):
+        try:
+            subprocess.run(
+                ['clip.exe'],
+                input=self.login_key,
+                text=True,
+                check=True,
+                creationflags=getattr(
+                    subprocess,
+                    'CREATE_NO_WINDOW',
+                    0,
+                ),
+            )
+        except Exception as exc:
+            self.query_one('#copy-status', Static).update(
+                'Copy failed: select the key text and copy manually.'
+            )
+            return False
+        self.query_one('#copy-status', Static).update(
+            'Login Key copied to the Windows clipboard.'
+        )
+        return True
+
+    def on_button_pressed(self, event):
+        if event.button.id == 'copy-key':
+            self._copy_key_to_clipboard()
+            return
+        self.dismiss(event.button.id == 'confirm')
+
+
+class MenuScreen(ModalScreen):
+    CSS = "MenuScreen { align: center middle; } #menu-box { width: 52; height: 25; border: round white; background: black; padding: 1; } #menu-title { text-align: center; height: 2; } #menu-list { height: 1fr; }"
+    ITEMS = [('Status','status'),('Look','look'),('Nearby','nearby'),('Events','events'),('Inventory','inventory'),('Jobs','jobs'),('Charge 1','charge'),('Logout','logout'),('Quit','quit')]
+    def compose(self) -> ComposeResult:
+        with Vertical(id='menu-box'):
+            yield Label('MENU', id='menu-title')
+            yield ListView(*[ListItem(Label(label), id='menu-' + action) for label, action in self.ITEMS], id='menu-list')
+            yield Button('Close', id='close')
+    def on_list_view_selected(self, event):
+        self.dismiss((event.item.id or '').removeprefix('menu-'))
+    def on_button_pressed(self, event):
+        self.dismiss(None)
+
+class DigitWorldTui(App):
+    CSS = "Screen { background: black; color: white; } #root { height: 1fr; } #top { height: 4; border-bottom: solid white; } #player-status { width: 1fr; padding: 0 1; } #menu-label { width: 16; text-align: center; content-align: center middle; color: cyan; text-style: bold; } #map-status { width: 1fr; text-align: right; padding: 0 1; } #world { height: 1fr; background: black; color: white; overflow: hidden; } #controls { height: 3; border-top: solid white; padding: 0 1; color: #bfbfbf; } #log { height: 8; border-top: solid white; padding: 0 1; }"
+    BINDINGS = [Binding('up','move(0,-1)','',show=False),Binding('down','move(0,1)','',show=False),Binding('left','move(-1,0)','',show=False),Binding('right','move(1,0)','',show=False),Binding('m','menu','',show=False),Binding('l','refresh_world','',show=False),Binding('n','nearby','',show=False),Binding('q','logout','',show=False)]
+    def __init__(self, *, game_url=DEFAULT_GAME_URL):
+        super().__init__()
+        self.client = TuiClient(game_url=game_url)
+        self.me_data = self.look_data = None
+        self.event_cursor = 0
+        self.move_pending = False
+        self.pending_login_key = None
+        self.heartbeat_stop = threading.Event()
+    def compose(self) -> ComposeResult:
+        with Vertical(id='root'):
+            with Horizontal(id='top'):
+                yield Static('Not logged in', id='player-status')
+                yield MenuLabel('MENU', id='menu-label')
+                yield Static('Map: 001\nX: -    Y: -', id='map-status')
+            yield WorldView(id='world')
+            yield Static('Arrow keys: move   Click MENU/M: functions   L: look   N: nearby   Q: logout', id='controls')
+            yield RichLog(id='log', wrap=True, markup=False, max_lines=300)
+    def on_mount(self):
+        # Cache widgets from the permanent App screen before any
+        # ModalScreen is pushed. App.query_one() follows the current
+        # screen, so querying while a modal is closing can otherwise
+        # search the modal DOM and raise NoMatches.
+        self.player_status_widget = self.query_one(
+            '#player-status',
+            Static,
+        )
+        self.map_status_widget = self.query_one(
+            '#map-status',
+            Static,
+        )
+        self.world_widget = self.query_one(
+            '#world',
+            WorldView,
+        )
+        self.log_widget = self.query_one(
+            '#log',
+            RichLog,
+        )
+        self.call_after_refresh(self.show_login)
+    def show_login(self):
+        self.push_screen(LoginScreen(), self._login_received)
+    def _login_received(self, result):
+        if result is None:
+            self.exit()
+            return
+        if result.get('action') == 'create':
+            self.push_screen(RegisterNameScreen(), self._register_name_received)
+            return
+        key = result.get('key', '')
+        if not key:
+            self.log_line('Login Key is required')
+            self.show_login()
+            return
+        self.login_async(key)
+
+    def _register_name_received(self, name):
+        if name is None:
+            self.show_login()
+            return
+        if not name:
+            self.log_line('Character name is required')
+            self.push_screen(RegisterNameScreen(), self._register_name_received)
+            return
+        self.register_async(name)
+
+    @work(thread=True, exclusive=True, group='register')
+    def register_async(self, name):
+        try:
+            result = self.client.register_key(name)
+        except Exception as exc:
+            self.call_from_thread(self._register_failed, str(exc))
+            return
+        self.call_from_thread(self._registration_created, result)
+
+    def _register_failed(self, message):
+        self.log_line('Registration failed: ' + message)
+        self.show_login()
+
+    def _registration_created(self, result):
+        login_key = result.get('login_key')
+        if not isinstance(login_key, str) or not login_key:
+            self.log_line('Registration failed: Login Key was not returned')
+            self.show_login()
+            return
+        self.pending_login_key = login_key
+        self.push_screen(
+            SaveKeyScreen(login_key),
+            self._save_key_received,
+        )
+
+    def _save_key_received(self, confirmed):
+        if not confirmed:
+            self.pending_login_key = None
+            self.log_line('Registration confirmation cancelled')
+            self.show_login()
+            return
+        self.confirm_key_async(self.pending_login_key)
+
+    @work(thread=True, exclusive=True, group='register-confirm')
+    def confirm_key_async(self, login_key):
+        try:
+            self.client.confirm_key(login_key)
+            me = self.client.me()
+            look = self.client.look()
+            events = self.client.events(self.event_cursor)
+        except Exception as exc:
+            self.call_from_thread(self._register_failed, str(exc))
+            return
+        self.call_from_thread(self._registration_ready, me, look, events)
+
+    def _registration_ready(self, me, look, events):
+        self.pending_login_key = None
+        self.log_line('Account created and Login Key confirmed')
+        self._apply_world(me, look)
+        self._apply_events(events)
+        self._start_heartbeat()
+    def log_line(self, text):
+        self.log_widget.write(str(text))
+    @work(thread=True, exclusive=True, group='login')
+    def login_async(self, key):
+        try:
+            self.client.login(key)
+            me, look, events = self.client.me(), self.client.look(), self.client.events(self.event_cursor)
+        except Exception as exc:
+            self.call_from_thread(self._login_failed, str(exc)); return
+        self.call_from_thread(self._login_ready, me, look, events)
+    def _login_failed(self, message):
+        self.log_line('Login failed: ' + message); self.show_login()
+    def _login_ready(self, me, look, events):
+        self.log_line('Login successful'); self._apply_world(me, look); self._apply_events(events); self._start_heartbeat()
+    def _start_heartbeat(self):
+        self.heartbeat_stop.clear()
+        threading.Thread(target=self._heartbeat_loop, daemon=True).start()
+    def _heartbeat_loop(self):
+        while not self.heartbeat_stop.wait(5):
+            if self.client.online:
+                try: self.client.heartbeat()
+                except Exception as exc: self.call_from_thread(self.log_line, 'Heartbeat: ' + str(exc))
+    def _apply_world(self, me, look):
+        self.me_data, self.look_data = me, look
+        self.player_status_widget.update(
+            f"{me['name']}\n"
+            f"Status: {me.get('form', me.get('state', '-'))}\n"
+            f"Soul: {me.get('soul', 0)}"
+        )
+        self.map_status_widget.update(
+            f"Map: 001\nX: {me['x']}    Y: {me['y']}"
+        )
+        self.world_widget.set_world(me, look)
+    def _apply_events(self, result):
+        events = result.get('events', [])
+        if events: self.event_cursor = max(self.event_cursor, max(int(e.get('seq',0)) for e in events))
+        for line in deduplicate_lines(event_lines({'events': events})): self.log_line(line)
+    def action_move(self, dx, dy):
+        if not self.client.online: self.log_line('Login first'); return
+        if self.move_pending: return
+        self.move_pending = True; self.move_async(dx, dy)
+    @work(thread=True, exclusive=True, group='move')
+    def move_async(self, dx, dy):
+        try:
+            result = self.client.move(dx,dy); me,look,events = self.client.me(),self.client.look(),self.client.events(self.event_cursor)
+        except Exception as exc: self.call_from_thread(self._move_failed,str(exc)); return
+        self.call_from_thread(self._move_ready,result,me,look,events)
+    def _move_failed(self,message): self.move_pending=False; self.log_line('Move failed: '+message)
+    def _move_ready(self,result,me,look,events):
+        self.move_pending=False; self._apply_world(me,look); self._apply_events(events); self.log_line(f"Moved to X={result['x']} Y={result['y']}")
+    def action_refresh_world(self):
+        if self.client.online: self.refresh_async()
+    @work(thread=True, exclusive=True, group='refresh')
+    def refresh_async(self):
+        try: me,look,events=self.client.me(),self.client.look(),self.client.events(self.event_cursor)
+        except Exception as exc: self.call_from_thread(self.log_line,'Refresh failed: '+str(exc)); return
+        self.call_from_thread(self._refresh_ready,me,look,events)
+    def _refresh_ready(self,me,look,events): self._apply_world(me,look); self._apply_events(events); self.log_line('World refreshed')
+    def action_nearby(self):
+        if self.client.online: self.simple_action_async('nearby',{})
+    def action_menu(self): self.push_screen(MenuScreen(),self._menu_selected)
+    def on_menu_label_pressed(self): self.action_menu()
+    def _menu_selected(self, action):
+        if action:
+            self.call_after_refresh(
+                self._run_menu_action,
+                action,
+            )
+
+    def _run_menu_action(self, action):
+        if action in ('status', 'look', 'events'):
+            self.action_refresh_world()
+        elif action == 'nearby':
+            self.action_nearby()
+        elif action == 'inventory' and self.me_data:
+            self.log_line(
+                'Inventory: '
+                + str(self.me_data.get('bag', {}))
+            )
+        elif action == 'jobs':
+            self.simple_action_async('jobs', {})
+        elif action == 'charge':
+            self.simple_action_async('charge', {'amount': 1})
+        elif action == 'logout':
+            self.action_logout()
+        elif action == 'quit':
+            self.exit()
+    @work(thread=True, exclusive=False)
+    def simple_action_async(self,action,args):
+        try: result=self.client.call(action,args)
+        except Exception as exc: self.call_from_thread(self.log_line,action+' failed: '+str(exc)); return
+        self.call_from_thread(self.log_line,action+': '+str(result))
+    def action_logout(self):
+        if self.client.online: self.logout_async()
+        else: self.show_login()
+    @work(thread=True, exclusive=True, group='logout')
+    def logout_async(self):
+        try: self.client.logout()
+        except Exception as exc: self.call_from_thread(self.log_line,'Logout failed: '+str(exc))
+        self.call_from_thread(self._logout_ready)
+    def _logout_ready(self):
+        self.heartbeat_stop.set()
+        self.me_data = None
+        self.look_data = None
+        self.player_status_widget.update('Not logged in')
+        self.map_status_widget.update('Map: 001\nX: -    Y: -')
+        self.world_widget.set_world(None, None)
+        self.log_line('Logged out')
+        self.call_after_refresh(self.show_login)
+    def on_unmount(self):
+        self.heartbeat_stop.set()
+        try:
+            if self.client.online: self.client.logout()
+            else: self.client.stop_worker()
+        except Exception: pass

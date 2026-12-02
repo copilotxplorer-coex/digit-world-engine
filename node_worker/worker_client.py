@@ -678,6 +678,25 @@ class WorkerClient:
         else:
             self._registered = False
 
+    def _is_terminal_error(
+        self,
+        exc,
+    ):
+        #
+        # A second Worker for the same authenticated
+        # player must not retry attach every polling
+        # interval. A new Login is required after the
+        # active Worker detaches or its lease expires.
+        #
+        return (
+            isinstance(
+                exc,
+                ValueError,
+            )
+            and str(exc)
+            == "WORKER_SESSION_ACTIVE"
+        )
+
     def _run(self):
         print(
             (
@@ -702,13 +721,31 @@ class WorkerClient:
             except Exception as exc:
                 self._last_error = exc
 
+                terminal_error = (
+                    self._is_terminal_error(
+                        exc
+                    )
+                )
+
                 print(
-                    "WORKER ERROR:",
+                    (
+                        "WORKER TERMINAL ERROR:"
+                        if terminal_error
+                        else "WORKER ERROR:"
+                    ),
                     repr(exc),
                     flush=True,
                 )
 
                 self._reset_connection_state()
+
+                if terminal_error:
+                    #
+                    # Stop this Worker instance without
+                    # terminating the CLI process.
+                    #
+                    self._stop_event.set()
+                    break
 
             self._stop_event.wait(
                 self.poll_interval

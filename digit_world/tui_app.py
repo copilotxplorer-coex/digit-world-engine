@@ -195,6 +195,81 @@ class MenuScreen(ModalScreen):
     def on_button_pressed(self, event):
         self.dismiss(None)
 
+class EntityMenuScreen(ModalScreen):
+    CSS = """
+    EntityMenuScreen { align: center middle; }
+    #entity-box {
+        width: 58;
+        height: 22;
+        border: round cyan;
+        background: black;
+        padding: 1 2;
+    }
+    #entity-title { height: 3; text-align: center; text-style: bold; }
+    #entity-details { height: 5; color: #bfbfbf; }
+    #entity-actions { height: 1fr; }
+    #entity-close { height: 3; }
+    """
+
+    def __init__(self, entity, current_player_id):
+        super().__init__()
+        self.entity = entity
+        self.current_player_id = current_player_id
+
+    def _actions(self):
+        group = self.entity.get('group')
+        entity_id = self.entity.get('id')
+        is_self = entity_id == self.current_player_id
+        if group == 'players':
+            actions = [('Inspect', 'inspect')]
+            if not is_self:
+                actions.extend([
+                    ('Lock Target', 'lock'),
+                    ('Aid 1', 'aid'),
+                ])
+            return actions
+        if group == 'objects':
+            return [
+                ('Inspect', 'inspect'),
+                ('Pickup', 'pickup'),
+            ]
+        if group == 'drops':
+            return [
+                ('Inspect', 'inspect'),
+                ('Pickup', 'pickup'),
+            ]
+        return [('Inspect', 'inspect')]
+
+    def compose(self) -> ComposeResult:
+        raw = self.entity.get('raw', {})
+        label = self.entity.get('label', 'Entity')
+        group = self.entity.get('group', 'unknown')
+        details = (
+            f"Type: {group}\n"
+            f"ID: {self.entity.get('id') or '-'}\n"
+            f"Position: X={self.entity.get('world_x')} Y={self.entity.get('world_y')}"
+        )
+        if raw.get('form'):
+            details += f"\nForm: {raw['form']}"
+        with Vertical(id='entity-box'):
+            yield Label(str(label), id='entity-title')
+            yield Static(details, id='entity-details')
+            yield ListView(
+                *[
+                    ListItem(Label(text), id='entity-' + action)
+                    for text, action in self._actions()
+                ],
+                id='entity-actions',
+            )
+            yield Button('Close', id='entity-close')
+
+    def on_list_view_selected(self, event):
+        self.dismiss((event.item.id or '').removeprefix('entity-'))
+
+    def on_button_pressed(self, event):
+        self.dismiss(None)
+
+
 class DigitWorldTui(App):
     CSS = "Screen { background: black; color: white; } #root { height: 1fr; } #top { height: 4; border-bottom: solid white; } #player-status { width: 1fr; padding: 0 1; } #menu-label { width: 16; text-align: center; content-align: center middle; color: cyan; text-style: bold; } #map-status { width: 1fr; text-align: right; padding: 0 1; } #world { height: 1fr; background: black; color: white; overflow: hidden; } #controls { height: 3; border-top: solid white; padding: 0 1; color: #bfbfbf; } #log { height: 8; border-top: solid white; padding: 0 1; }"
     BINDINGS = [Binding('up','move(0,-1)','',show=False),Binding('down','move(0,1)','',show=False),Binding('left','move(-1,0)','',show=False),Binding('right','move(1,0)','',show=False),Binding('m','menu','',show=False),Binding('l','refresh_world','',show=False),Binding('n','nearby','',show=False),Binding('q','logout','',show=False)]
@@ -351,6 +426,81 @@ class DigitWorldTui(App):
         events = result.get('events', [])
         if events: self.event_cursor = max(self.event_cursor, max(int(e.get('seq',0)) for e in events))
         for line in deduplicate_lines(event_lines({'events': events})): self.log_line(line)
+    def on_world_view_entity_selected(self, message):
+        entity = message.entity
+        self.push_screen(
+            EntityMenuScreen(
+                entity,
+                self.client.player_id,
+            ),
+            lambda action: self._entity_action_selected(
+                entity,
+                action,
+            ),
+        )
+
+    def _entity_action_selected(self, entity, action):
+        if action:
+            self.call_after_refresh(
+                self._run_entity_action,
+                entity,
+                action,
+            )
+
+    def _run_entity_action(self, entity, action):
+        entity_id = entity.get('id')
+        if not entity_id:
+            self.log_line('Selected entity has no actionable ID')
+            return
+        if action == 'inspect':
+            self.entity_action_async(
+                'inspect',
+                {'id': entity_id},
+                entity,
+            )
+        elif action == 'lock':
+            self.entity_action_async(
+                'lock',
+                {'player_id': entity_id},
+                entity,
+            )
+        elif action == 'aid':
+            self.entity_action_async(
+                'aid',
+                {'id': entity_id, 'amount': 1},
+                entity,
+            )
+        elif action == 'pickup':
+            self.entity_action_async(
+                'pickup',
+                {'id': entity_id},
+                entity,
+            )
+
+    @work(thread=True, exclusive=True, group='entity-action')
+    def entity_action_async(self, action, args, entity):
+        try:
+            result = self.client.call(action, args)
+        except Exception as exc:
+            self.call_from_thread(
+                self.log_line,
+                action + ' failed: ' + str(exc),
+            )
+            return
+        self.call_from_thread(
+            self._entity_action_ready,
+            action,
+            entity,
+            result,
+        )
+
+    def _entity_action_ready(self, action, entity, result):
+        self.log_line(
+            f"{action} {entity.get('label')}: {result}"
+        )
+        if action in ('pickup', 'aid'):
+            self.action_refresh_world()
+
     def action_move(self, dx, dy):
         if not self.client.online: self.log_line('Login first'); return
         if self.move_pending: return

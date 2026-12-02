@@ -128,7 +128,7 @@ class RuntimeBridge:
                 return worker_result
 
             time.sleep(
-                0.2
+                0.5
             )
 
         print(

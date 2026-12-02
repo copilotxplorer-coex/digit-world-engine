@@ -1,6 +1,7 @@
 import json
 import os
 import time
+import threading
 
 work_queue = []
 work_results = {}
@@ -64,15 +65,17 @@ def validate_move_result(
 
     return True
 
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from region_runtime.store import RegionStore
 from region_runtime.contract import signed
 
 
 from region_runtime.worker_sessions import WorkerSessionStore
-class CentralApi(HTTPServer):
+class CentralApi(ThreadingHTTPServer):
     allow_reuse_address = True
+    daemon_threads = True
+    block_on_close = True
 
 
 def serve(
@@ -89,6 +92,7 @@ def serve(
     )
 
     nodes = {}
+    state_lock = threading.RLock()
 
     worker_session_store = None
 
@@ -489,31 +493,25 @@ def serve(
                 # enqueue_work
                 #
                 if action == "enqueue_work":
-
                     work = body["work"]
-
-                    work_queue.append(
-                        work
-                    )
-
-                    work_status[
-                        work["work_id"]
-                    ] = {
-                        "status": "queued"
-                    }
-
+                    with state_lock:
+                        if work["work_id"] in work_status:
+                            raise ValueError("Duplicate work_id")
+                        work_queue.append(work)
+                        work_status[work["work_id"]] = {
+                            "status": "queued",
+                            "queued_at": time.time(),
+                        }
                     return self.reply(
                         200,
                         {
                             "ok": True,
                             "result": {
                                 "queued": True,
-                                "work_id":
-                                    work["work_id"],
+                                "work_id": work["work_id"],
                             },
                         },
                     )
-
                 #
                 # poll_work
                 #
@@ -559,54 +557,35 @@ def serve(
                                 "unknown node"
                             )
 
-                    if not work_queue:
-
+                    with state_lock:
+                        if not work_queue:
+                            work = None
+                        else:
+                            work = work_queue.pop(0)
+                            work_id = work["work_id"]
+                            assigned_work[work_id] = work
+                            work_status[work_id] = {
+                                "status": "assigned",
+                                "node_id": node_id,
+                                "worker_identity": (
+                                    worker_session["player_id"]
+                                    if worker_session else None
+                                ),
+                                "worker_session_id": (
+                                    worker_session["worker_session_id"]
+                                    if worker_session else None
+                                ),
+                                "assigned_at": time.time(),
+                            }
+                    if work is None:
                         return self.reply(
                             200,
-                            {
-                                "ok": True,
-                                "result": None,
-                            },
+                            {"ok": True, "result": None},
                         )
-
-                    work = work_queue.pop(0)
-
-                    assigned_work[
-                        work["work_id"]
-                    ] = work
-
-                    work_status[
-                        work["work_id"]
-                    ] = {
-                        "status": "assigned",
-                        "node_id":
-                            node_id,
-                        "worker_identity":
-                            (
-                                worker_session[
-                                    "player_id"
-                                ]
-                                if worker_session
-                                else None
-                            ),
-                        "worker_session_id":
-                            (
-                                worker_session[
-                                    "worker_session_id"
-                                ]
-                                if worker_session
-                                else None
-                            ),
-                    }
-
                     return self.reply(
                         200,
-                        {
-                            "ok": True,
-                            "result": work,
-                        },
+                        {"ok": True, "result": work},
                     )
-
                 #
                 # submit_work
                 #
@@ -835,31 +814,25 @@ def serve(
                     )
 
                 if action == "get_work_result":
-
                     work_id = body["work_id"]
-
+                    with state_lock:
+                        status_snapshot = dict(
+                            work_status.get(
+                                work_id,
+                                {"status": "unknown"},
+                            )
+                        )
+                        result_snapshot = work_results.get(work_id)
                     return self.reply(
                         200,
                         {
                             "ok": True,
                             "result": {
-                                "status":
-                                    work_status.get(
-                                        work_id,
-                                        {
-                                            "status":
-                                            "unknown"
-                                        },
-                                    ),
-                                "result":
-                                    work_results.get(
-                                        work_id,
-                                    ),
+                                "status": status_snapshot,
+                                "result": result_snapshot,
                             },
                         },
                     )
-
-
                 #
                 # worker_reward
                 #

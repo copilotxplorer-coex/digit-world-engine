@@ -37,6 +37,8 @@ ALLOWED_ACTIONS = frozenset(
         "poll_work",
         "submit_work",
         "worker_reward",
+        "worker_claim_prepare",
+        "worker_claim_finalize",
         "worker_detach",
     }
 )
@@ -53,6 +55,10 @@ PUBLIC_ACTION_NAMES = {
         "submit_work",
     "worker_reward":
         "worker_reward",
+    "worker_claim_prepare":
+        "worker_claim_prepare",
+    "worker_claim_finalize":
+        "worker_claim_finalize",
     "worker_detach":
         "worker_detach",
 }

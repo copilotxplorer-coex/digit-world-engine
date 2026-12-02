@@ -915,6 +915,23 @@ def serve(
                 #
                 # WORKER TICKET REWARD
                 #
+                if action == "worker_claim_prepare":
+                    if worker_session_store is None:
+                        raise ValueError("Worker Ticket mode is unavailable")
+                    result=worker_session_store.prepare_reward_claim(
+                        worker_session_token=body["worker_session_token"],
+                        node_id=body["node_id"],
+                    )
+                    return self.reply(200,{"ok":True,"result":result})
+                if action == "worker_claim_finalize":
+                    if worker_session_store is None:
+                        raise ValueError("Worker Ticket mode is unavailable")
+                    result=worker_session_store.finalize_reward_claim(
+                        worker_session_token=body["worker_session_token"],
+                        node_id=body["node_id"],
+                        settlement_ack=body["settlement_ack"],
+                    )
+                    return self.reply(200,{"ok":True,"result":result})
                 if action == "worker_reward":
                     node_id = body[
                         "node_id"

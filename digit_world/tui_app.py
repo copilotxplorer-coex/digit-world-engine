@@ -184,7 +184,7 @@ class SaveKeyScreen(ModalScreen):
 
 class MenuScreen(ModalScreen):
     CSS = "MenuScreen { align: center middle; } #menu-box { width: 52; height: 25; border: round white; background: black; padding: 1; } #menu-title { text-align: center; height: 2; } #menu-list { height: 1fr; }"
-    ITEMS = [('Status','status'),('Look','look'),('Nearby','nearby'),('Events','events'),('Inventory','inventory'),('Jobs','jobs'),('Charge 1','charge'),('Logout','logout'),('Quit','quit')]
+    ITEMS = [('Status','status'),('Look','look'),('Nearby','nearby'),('Events','events'),('Inventory','inventory'),('Jobs','jobs'),('Charge 1','charge'),('Claim Worker Reward','claim_reward'),('Logout','logout'),('Quit','quit')]
     def compose(self) -> ComposeResult:
         with Vertical(id='menu-box'):
             yield Label('MENU', id='menu-title')
@@ -271,7 +271,7 @@ class EntityMenuScreen(ModalScreen):
 
 
 class DigitWorldTui(App):
-    CSS = "Screen { background: black; color: white; } #root { height: 1fr; } #top { height: 4; border-bottom: solid white; } #player-status { width: 1fr; padding: 0 1; } #menu-label { width: 16; text-align: center; content-align: center middle; color: cyan; text-style: bold; } #map-status { width: 1fr; text-align: right; padding: 0 1; } #world { height: 1fr; background: black; color: white; overflow: hidden; } #controls { height: 3; border-top: solid white; padding: 0 1; color: #bfbfbf; } #log { height: 8; border-top: solid white; padding: 0 1; }"
+    CSS = "Screen { background: black; color: white; } #root { height: 1fr; } #top { height: 5; border-bottom: solid white; } #player-status { width: 1fr; padding: 0 1; } #menu-label { width: 16; text-align: center; content-align: center middle; color: cyan; text-style: bold; } #map-status { width: 1fr; text-align: right; padding: 0 1; } #world { height: 1fr; background: black; color: white; overflow: hidden; } #controls { height: 3; border-top: solid white; padding: 0 1; color: #bfbfbf; } #log { height: 8; border-top: solid white; padding: 0 1; }"
     BINDINGS = [Binding('up','move(0,-1)','',show=False),Binding('down','move(0,1)','',show=False),Binding('left','move(-1,0)','',show=False),Binding('right','move(1,0)','',show=False),Binding('m','menu','',show=False),Binding('l','refresh_world','',show=False),Binding('n','nearby','',show=False),Binding('q','logout','',show=False)]
     def __init__(self, *, game_url=DEFAULT_GAME_URL):
         super().__init__()
@@ -280,6 +280,7 @@ class DigitWorldTui(App):
         self.event_cursor = 0
         self.move_pending = False
         self.pending_login_key = None
+        self.worker_reward_value = 0
         self.heartbeat_stop = threading.Event()
     def compose(self) -> ComposeResult:
         with Vertical(id='root'):
@@ -374,19 +375,23 @@ class DigitWorldTui(App):
     @work(thread=True, exclusive=True, group='register-confirm')
     def confirm_key_async(self, login_key):
         try:
-            self.client.confirm_key(login_key)
+            confirm_result = self.client.confirm_key(login_key)
+            self.event_cursor = int(
+                confirm_result.get('event_cursor', 0)
+            )
             me = self.client.me()
             look = self.client.look()
+            reward = self.client.worker_reward()
             events = self.client.events(self.event_cursor)
         except Exception as exc:
             self.call_from_thread(self._register_failed, str(exc))
             return
-        self.call_from_thread(self._registration_ready, me, look, events)
+        self.call_from_thread(self._registration_ready, me, look, reward, events)
 
-    def _registration_ready(self, me, look, events):
+    def _registration_ready(self, me, look, reward, events):
         self.pending_login_key = None
         self.log_line('Account created and Login Key confirmed')
-        self._apply_world(me, look)
+        self._apply_world(me, look, reward)
         self._apply_events(events)
         self._start_heartbeat()
     def log_line(self, text):
@@ -394,15 +399,24 @@ class DigitWorldTui(App):
     @work(thread=True, exclusive=True, group='login')
     def login_async(self, key):
         try:
-            self.client.login(key)
-            me, look, events = self.client.me(), self.client.look(), self.client.events(self.event_cursor)
+            login_result = self.client.login(key)
+            self.event_cursor = int(
+                login_result.get('event_cursor', 0)
+            )
+            me = self.client.me()
+            look = self.client.look()
+            reward = self.client.worker_reward()
+            events = self.client.events(self.event_cursor)
         except Exception as exc:
             self.call_from_thread(self._login_failed, str(exc)); return
-        self.call_from_thread(self._login_ready, me, look, events)
+        self.call_from_thread(self._login_ready, me, look, reward, events)
     def _login_failed(self, message):
         self.log_line('Login failed: ' + message); self.show_login()
-    def _login_ready(self, me, look, events):
-        self.log_line('Login successful'); self._apply_world(me, look); self._apply_events(events); self._start_heartbeat()
+    def _login_ready(self, me, look, reward, events):
+        self.log_line('Login successful')
+        self._apply_world(me, look, reward)
+        self._apply_events(events)
+        self._start_heartbeat()
     def _start_heartbeat(self):
         self.heartbeat_stop.clear()
         threading.Thread(target=self._heartbeat_loop, daemon=True).start()
@@ -411,21 +425,61 @@ class DigitWorldTui(App):
             if self.client.online:
                 try: self.client.heartbeat()
                 except Exception as exc: self.call_from_thread(self.log_line, 'Heartbeat: ' + str(exc))
-    def _apply_world(self, me, look):
+    def _apply_world(self, me, look, reward=None):
         self.me_data, self.look_data = me, look
+        if reward is not None:
+            self.worker_reward_value = int(
+                reward.get('reward', 0)
+            )
         self.player_status_widget.update(
             f"{me['name']}\n"
             f"Status: {me.get('form', me.get('state', '-'))}\n"
-            f"Soul: {me.get('soul', 0)}"
+            f"DigiSoul: {me.get('soul', 0)}\n"
+            f"Unclaimed Worker Reward: {self.worker_reward_value}"
         )
         self.map_status_widget.update(
-            f"Map: 001\nX: {me['x']}    Y: {me['y']}"
+            f"Map: 001\n"
+            f"X: {float(me['x']):.2f}    "
+            f"Y: {float(me['y']):.2f}"
         )
         self.world_widget.set_world(me, look)
+    def _format_event(self, event):
+        kind = str(event.get('kind', 'event'))
+        message = event.get('message')
+        data = event.get('data') or {}
+        if kind == 'combat_started':
+            return 'Combat started'
+        if kind == 'auto_retreat_started':
+            reason = data.get('reason') or 'automatic retreat'
+            return 'Auto retreat: ' + str(reason).replace('_', ' ')
+        if kind == 'escape_countdown_started':
+            seconds = data.get('required_seconds')
+            distance = data.get('distance')
+            parts = ['Escape countdown started']
+            if seconds is not None:
+                parts.append(f'{seconds}s')
+            if distance is not None:
+                parts.append(f'distance {float(distance):.2f}')
+            return ' | '.join(parts)
+        if kind == 'combat_end':
+            outcome = data.get('outcome', 'ended')
+            return 'Combat ended: ' + str(outcome)
+        if message:
+            return str(message)
+        if data:
+            return kind.replace('_', ' ').title() + ': ' + str(data)
+        return kind.replace('_', ' ').title()
+
     def _apply_events(self, result):
         events = result.get('events', [])
-        if events: self.event_cursor = max(self.event_cursor, max(int(e.get('seq',0)) for e in events))
-        for line in deduplicate_lines(event_lines({'events': events})): self.log_line(line)
+        if events:
+            self.event_cursor = max(
+                self.event_cursor,
+                max(int(event.get('seq', 0)) for event in events),
+            )
+        formatted = [self._format_event(event) for event in events]
+        for line in deduplicate_lines(formatted):
+            self.log_line(line)
     def on_world_view_entity_selected(self, message):
         entity = message.entity
         self.push_screen(
@@ -508,22 +562,81 @@ class DigitWorldTui(App):
     @work(thread=True, exclusive=True, group='move')
     def move_async(self, dx, dy):
         try:
-            result = self.client.move(dx,dy); me,look,events = self.client.me(),self.client.look(),self.client.events(self.event_cursor)
+            result = self.client.move(dx, dy)
+            me = self.client.me()
+            look = self.client.look()
+            reward = self.client.worker_reward()
+            events = self.client.events(self.event_cursor)
         except Exception as exc: self.call_from_thread(self._move_failed,str(exc)); return
-        self.call_from_thread(self._move_ready,result,me,look,events)
+        self.call_from_thread(self._move_ready, result, me, look, reward, events)
     def _move_failed(self,message): self.move_pending=False; self.log_line('Move failed: '+message)
-    def _move_ready(self,result,me,look,events):
-        self.move_pending=False; self._apply_world(me,look); self._apply_events(events); self.log_line(f"Moved to X={result['x']} Y={result['y']}")
+    def _move_ready(self, result, me, look, reward, events):
+        self.move_pending = False
+        self._apply_world(me, look, reward)
+        self._apply_events(events)
+        self.log_line(
+            f"Moved to X={float(result['x']):.2f} "
+            f"Y={float(result['y']):.2f}"
+        )
     def action_refresh_world(self):
         if self.client.online: self.refresh_async()
     @work(thread=True, exclusive=True, group='refresh')
     def refresh_async(self):
-        try: me,look,events=self.client.me(),self.client.look(),self.client.events(self.event_cursor)
+        try:
+            me = self.client.me()
+            look = self.client.look()
+            reward = self.client.worker_reward()
+            events = self.client.events(self.event_cursor)
         except Exception as exc: self.call_from_thread(self.log_line,'Refresh failed: '+str(exc)); return
-        self.call_from_thread(self._refresh_ready,me,look,events)
-    def _refresh_ready(self,me,look,events): self._apply_world(me,look); self._apply_events(events); self.log_line('World refreshed')
+        self.call_from_thread(self._refresh_ready, me, look, reward, events)
+    def _refresh_ready(self, me, look, reward, events):
+        self._apply_world(me, look, reward)
+        self._apply_events(events)
+        self.log_line('World refreshed')
     def action_nearby(self):
-        if self.client.online: self.simple_action_async('nearby',{})
+        if self.client.online:
+            self.nearby_async()
+
+    @work(thread=True, exclusive=True, group='nearby')
+    def nearby_async(self):
+        try:
+            result = self.client.nearby()
+        except Exception as exc:
+            self.call_from_thread(
+                self.log_line,
+                'Nearby failed: ' + str(exc),
+            )
+            return
+        self.call_from_thread(self._nearby_ready, result)
+
+    def _nearby_ready(self, result):
+        if not isinstance(result, dict):
+            self.log_line('Nearby: ' + str(result))
+            return
+        self.log_line(
+            f"Nearby radius: {result.get('radius', '-')} | "
+            f"Position: X={float(result.get('x', 0)):.2f} "
+            f"Y={float(result.get('y', 0)):.2f}"
+        )
+        for group in ('players', 'objects', 'drops'):
+            entries = result.get(group, [])
+            if not entries:
+                self.log_line(group.title() + ': none')
+                continue
+            for entry in entries:
+                label = (
+                    entry.get('name')
+                    or entry.get('kind')
+                    or entry.get('item')
+                    or entry.get('id', '?')
+                )
+                distance = float(entry.get('distance', 0))
+                direction = float(entry.get('direction_degrees', 0))
+                self.log_line(
+                    f"{group[:-1].title()} {label} | "
+                    f"distance {distance:.2f} | "
+                    f"direction {direction:.0f}°"
+                )
     def action_menu(self): self.push_screen(MenuScreen(),self._menu_selected)
     def on_menu_label_pressed(self): self.action_menu()
     def _menu_selected(self, action):
@@ -547,10 +660,30 @@ class DigitWorldTui(App):
             self.simple_action_async('jobs', {})
         elif action == 'charge':
             self.simple_action_async('charge', {'amount': 1})
+        elif action == 'claim_reward':
+            self.claim_reward_async()
         elif action == 'logout':
             self.action_logout()
         elif action == 'quit':
             self.exit()
+    @work(thread=True, exclusive=True, group='claim-reward')
+    def claim_reward_async(self):
+        try:
+            result=self.client.claim_worker_reward()
+            me=self.client.me()
+            reward=self.client.worker_reward()
+            look=self.client.look()
+        except Exception as exc:
+            self.call_from_thread(self.log_line,'Claim failed: '+str(exc)); return
+        self.call_from_thread(self._claim_reward_ready,result,me,look,reward)
+
+    def _claim_reward_ready(self,result,me,look,reward):
+        self._apply_world(me,look,reward)
+        self.log_line(
+            f"Claimed {result['claimed']} DigiSoul from {result['item_count']} Worker jobs | "
+            f"Balance: {result['balance']} | Remaining: {result['remaining']}"
+        )
+
     @work(thread=True, exclusive=False)
     def simple_action_async(self,action,args):
         try: result=self.client.call(action,args)
@@ -566,6 +699,8 @@ class DigitWorldTui(App):
         self.call_from_thread(self._logout_ready)
     def _logout_ready(self):
         self.heartbeat_stop.set()
+        self.event_cursor = 0
+        self.worker_reward_value = 0
         self.me_data = None
         self.look_data = None
         self.player_status_widget.update('Not logged in')

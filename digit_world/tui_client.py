@@ -183,5 +183,31 @@ class TuiClient:
     def events(self, after=0):
         return self.call('events', {'after': int(after)})
 
+    def claim_worker_reward(self):
+        if self.worker is None:
+            raise ValueError('Worker session is unavailable')
+        prepared=self.worker.prepare_reward_claim()
+        if prepared.get('claimable',0)<=0:
+            me=self.me()
+            return {'claimed':0,'balance':me['soul'],'remaining':0,'item_count':0}
+        applied=self.call('worker_reward_claim',{'voucher':prepared['voucher']})
+        self.worker.finalize_reward_claim(applied['settlement_ack'])
+        remaining=self.worker_reward().get('reward',0)
+        return {
+            'claimed': applied['claimed'],
+            'balance': applied['balance'],
+            'remaining': remaining,
+            'item_count': len(applied['work_ids']),
+        }
+
+    def worker_reward(self):
+        if self.worker is None:
+            return {
+                "player_id": self.player_id,
+                "reward": 0,
+                "accepted_work_count": 0,
+            }
+        return self.worker.get_reward()
+
     def move(self, dx, dy):
         return self.call('move', {'dx': float(dx), 'dy': float(dy)})

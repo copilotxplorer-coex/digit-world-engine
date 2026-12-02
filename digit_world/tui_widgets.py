@@ -32,8 +32,15 @@ class WorldView(Static):
         self.hit_regions = []
         if not self.me_data or not self.look_data:
             return Text('Waiting for world data...', style='dim')
-        entities = self.projector.visible_entities(self.look_data, self.me_data, width=width, height=height)
-        entities.sort(key=lambda item: item['id'] == self.me_data.get('id'))
+        entities = self.projector.visible_entities(
+            self.look_data,
+            self.me_data,
+            width=width,
+            height=height,
+        )
+        entities.sort(
+            key=lambda item: item['id'] == self.me_data.get('id')
+        )
         for item in entities:
             label = str(item['label'])
             if item['id'] == self.me_data.get('id'):
@@ -52,6 +59,42 @@ class WorldView(Static):
                     'entity': item,
                 }
             )
+        # Entities outside the viewport are shown at an edge with
+        # direction and distance rather than silently disappearing.
+        visible_ids = {
+            item.get('id')
+            for item in entities
+        }
+        px = float(self.me_data['x'])
+        py = float(self.me_data['y'])
+        indicator_row = 0
+        for group in ('players', 'objects', 'drops'):
+            for raw in self.look_data.get(group, []):
+                if 'x' not in raw or 'y' not in raw:
+                    continue
+                if raw.get('id') in visible_ids:
+                    continue
+                dx = float(raw['x']) - px
+                dy = float(raw['y']) - py
+                distance = (dx * dx + dy * dy) ** 0.5
+                label = str(
+                    raw.get('name')
+                    or raw.get('kind')
+                    or raw.get('item')
+                    or raw.get('id', '?')
+                )
+                if abs(dx) >= abs(dy):
+                    arrow = '→' if dx > 0 else '←'
+                else:
+                    arrow = '↓' if dy > 0 else '↑'
+                text = f'{arrow} {label} {distance:.1f}'
+                y = min(height - 1, indicator_row)
+                start = max(0, width - len(text)) if arrow == '→' else 0
+                for i, char in enumerate(text[:width]):
+                    if start + i < width:
+                        rows[y][start + i] = char
+                indicator_row += 1
+
         return Text('\n'.join(''.join(row).rstrip() for row in rows))
 
     def on_click(self, event):

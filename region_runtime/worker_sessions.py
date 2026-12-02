@@ -345,6 +345,25 @@ class WorkerSessionStore:
 
             db.execute(
                 """
+                CREATE TABLE IF NOT EXISTS
+                worker_reward_settlements (
+                    work_id TEXT PRIMARY KEY,
+                    player_id TEXT NOT NULL,
+                    amount INTEGER NOT NULL,
+                    settled_at REAL NOT NULL
+                )
+                """
+            )
+            db.execute(
+                """
+                CREATE INDEX IF NOT EXISTS
+                worker_reward_settlements_player_idx
+                ON worker_reward_settlements(player_id)
+                """
+            )
+
+            db.execute(
+                """
                 CREATE INDEX IF NOT EXISTS
                 worker_reward_ledger_player_idx
                 ON worker_reward_ledger(
@@ -931,6 +950,139 @@ class WorkerSessionStore:
                 ],
         }
 
+    def _claim_signature(self, payload_part):
+        return hmac.new(
+            self.ticket_secret,
+            payload_part.encode("ascii"),
+            hashlib.sha256,
+        ).hexdigest()
+
+    def prepare_reward_claim(
+        self,
+        *,
+        worker_session_token,
+        node_id,
+    ):
+        session = self.authenticate(
+            worker_session_token=worker_session_token,
+            node_id=node_id,
+            renew=False,
+        )
+        player_id = session["player_id"]
+        now = self._now()
+        db = self._connect()
+        try:
+            rows = db.execute(
+                """
+                SELECT l.work_id,l.reward
+                FROM worker_reward_ledger l
+                LEFT JOIN worker_reward_settlements s
+                  ON s.work_id=l.work_id
+                WHERE l.player_id=?
+                  AND s.work_id IS NULL
+                ORDER BY l.created_at,l.work_id
+                """,
+                (player_id,),
+            ).fetchall()
+        finally:
+            db.close()
+        items = [
+            {"work_id": row["work_id"], "amount": int(row["reward"])}
+            for row in rows
+        ]
+        payload = {
+            "v": 1,
+            "purpose": "worker-reward-claim",
+            "player_id": player_id,
+            "items": items,
+            "iat": int(now),
+            "exp": int(now) + 120,
+        }
+        import base64, json
+        raw = json.dumps(payload,sort_keys=True,separators=(",",":"),allow_nan=False).encode("utf-8")
+        part = base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
+        voucher = part + "." + self._claim_signature(part)
+        return {
+            "player_id": player_id,
+            "claimable": sum(item["amount"] for item in items),
+            "item_count": len(items),
+            "voucher": voucher,
+        }
+
+    def finalize_reward_claim(
+        self,
+        *,
+        worker_session_token,
+        node_id,
+        settlement_ack,
+    ):
+        session = self.authenticate(
+            worker_session_token=worker_session_token,
+            node_id=node_id,
+            renew=False,
+        )
+        if not isinstance(settlement_ack,str):
+            raise ValueError("Invalid settlement acknowledgement")
+        import base64, json
+        parts=settlement_ack.split(".")
+        if len(parts)!=2 or not hmac.compare_digest(self._claim_signature(parts[0]),parts[1]):
+            raise ValueError("Invalid settlement acknowledgement")
+        raw=base64.urlsafe_b64decode(parts[0].encode("ascii")+b"="*((-len(parts[0]))%4))
+        payload=json.loads(raw.decode("utf-8"))
+        player_id=session["player_id"]
+        now=self._now()
+        if payload.get("v")!=1 or payload.get("purpose")!="worker-reward-settlement":
+            raise ValueError("Invalid settlement acknowledgement")
+        if payload.get("player_id")!=player_id or int(payload.get("exp",0))<=int(now):
+            raise ValueError("Invalid settlement acknowledgement")
+        items=payload.get("items")
+        if not isinstance(items,list) or len(items)>10000:
+            raise ValueError("Invalid settlement acknowledgement")
+        db=self._connect()
+        settled=0
+        work_ids=[]
+        try:
+            db.execute("BEGIN IMMEDIATE")
+            for item in items:
+                work_id=_validate_work_id(item.get("work_id"))
+                amount=item.get("amount")
+                if type(amount) is not int or amount<=0:
+                    raise ValueError("Invalid settlement acknowledgement")
+                row=db.execute(
+                    "SELECT reward FROM worker_reward_ledger WHERE work_id=? AND player_id=?",
+                    (work_id,player_id),
+                ).fetchone()
+                if not row or int(row["reward"])!=amount:
+                    raise ValueError("Unknown or mismatched Worker reward")
+                work_ids.append(work_id)
+                result=db.execute(
+                    "INSERT OR IGNORE INTO worker_reward_settlements(work_id,player_id,amount,settled_at) VALUES(?,?,?,?)",
+                    (work_id,player_id,int(row["reward"]),now),
+                )
+                settled += 1 if result.rowcount == 1 else 0
+            db.execute("COMMIT")
+        except Exception:
+            db.execute("ROLLBACK"); raise
+        finally:
+            db.close()
+        return {"player_id":player_id,"settled":settled,"work_ids":work_ids}
+
+    def _unclaimed_reward(self, player_id):
+        db=self._connect()
+        try:
+            row=db.execute(
+                """
+                SELECT COALESCE(SUM(l.reward),0) AS total
+                FROM worker_reward_ledger l
+                LEFT JOIN worker_reward_settlements s ON s.work_id=l.work_id
+                WHERE l.player_id=? AND s.work_id IS NULL
+                """,
+                (player_id,),
+            ).fetchone()
+            return int(row["total"] if row else 0)
+        finally:
+            db.close()
+
     def get_reward(
         self,
         *,
@@ -965,12 +1117,10 @@ class WorkerSessionStore:
         return {
             "player_id":
                 session["player_id"],
-            "reward":
-                (
-                    row["reward"]
-                    if row
-                    else 0
-                ),
+            "reward": self._unclaimed_reward(session["player_id"]),
+            "earned_reward": (
+                row["reward"] if row else 0
+            ),
             "accepted_work_count":
                 (
                     row[

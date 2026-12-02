@@ -1,5 +1,8 @@
 """Trusted local development world. Server owns all state transitions."""
 import hashlib
+import os
+import hmac
+import base64
 import json
 import logging
 
@@ -89,6 +92,7 @@ class World(EnergyMixin, CombatMixin, SocialMixin, AccountMixin):
                 "CREATE TABLE IF NOT EXISTS combats(id TEXT PRIMARY KEY,a TEXT,b TEXT,started REAL,escape_since REAL,done INTEGER DEFAULT 0,outcome TEXT,winner TEXT,loser TEXT)",
                 "CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY AUTOINCREMENT,owner TEXT,message TEXT,created REAL)",
                 "CREATE TABLE IF NOT EXISTS receipt_v2(owner TEXT,key TEXT,fingerprint TEXT,response TEXT,PRIMARY KEY(owner,key))",
+                "CREATE TABLE IF NOT EXISTS worker_reward_receipts(work_id TEXT PRIMARY KEY,player_id TEXT NOT NULL,amount INTEGER NOT NULL,applied_at REAL NOT NULL)",
                 "CREATE TABLE IF NOT EXISTS metadata(key TEXT PRIMARY KEY,value TEXT)",
             ]
             for sql in statements: self.db.execute(sql)
@@ -173,6 +177,46 @@ class World(EnergyMixin, CombatMixin, SocialMixin, AccountMixin):
 
     def _act(self, p, action, a):
         pid=p['id']; now=self.clock(); actor=self._actor(pid)
+        if action=='worker_reward_claim':
+            voucher=str(a.get('voucher',''))
+            parts=voucher.split('.')
+            if len(parts)!=2: raise ValueError('Invalid Worker reward voucher')
+            part,signature=parts
+            secret=os.environ.get('DIGIT_WORLD_WORKER_TICKET_SECRET','').encode('utf-8')
+            if len(secret)<32: raise ValueError('Worker reward claim unavailable')
+            expected=hmac.new(secret,part.encode('ascii'),hashlib.sha256).hexdigest()
+            if not hmac.compare_digest(expected,signature): raise ValueError('Invalid Worker reward voucher')
+            raw=base64.urlsafe_b64decode(part.encode('ascii')+b'='*((-len(part))%4))
+            payload=json.loads(raw.decode('utf-8'))
+            if payload.get('v')!=1 or payload.get('purpose')!='worker-reward-claim': raise ValueError('Invalid Worker reward voucher')
+            if payload.get('player_id')!=pid: raise ValueError('Worker reward identity mismatch')
+            if int(payload.get('exp',0))<=int(now): raise ValueError('Worker reward voucher expired')
+            items=payload.get('items')
+            if not isinstance(items,list) or len(items)>10000: raise ValueError('Invalid Worker reward items')
+            claimed=0; work_ids=[]
+            for item in items:
+                work_id=str(item.get('work_id','')); amount=item.get('amount')
+                if not work_id or len(work_id)>256 or type(amount) is not int or amount<=0: raise ValueError('Invalid Worker reward item')
+                inserted=self.db.execute(
+                    'INSERT OR IGNORE INTO worker_reward_receipts(work_id,player_id,amount,applied_at) VALUES(?,?,?,?)',
+                    (work_id,pid,amount,now),
+                )
+                if inserted.rowcount==1:
+                    self.db.execute('UPDATE players SET soul=soul+? WHERE id=?',(amount,pid)); claimed+=amount
+                work_ids.append(work_id)
+            balance=self.db.execute('SELECT soul FROM players WHERE id=?',(pid,)).fetchone()[0]
+            ack_payload={
+                'v':1,
+                'purpose':'worker-reward-settlement',
+                'player_id':pid,
+                'items':items,
+                'iat':int(now),
+                'exp':int(now)+120,
+            }
+            ack_raw=json.dumps(ack_payload,sort_keys=True,separators=(',',':'),allow_nan=False).encode('utf-8')
+            ack_part=base64.urlsafe_b64encode(ack_raw).rstrip(b'=').decode('ascii')
+            ack_sig=hmac.new(secret,ack_part.encode('ascii'),hashlib.sha256).hexdigest()
+            return {'claimed':claimed,'balance':balance,'work_ids':work_ids,'settlement_ack':ack_part+'.'+ack_sig}
         if action=='events':
             cursor=int(a.get('after',0))
             rows=self.db.execute('SELECT seq,message,created,kind,data FROM events WHERE owner=? AND seq>? ORDER BY seq LIMIT 100',(pid,cursor)).fetchall()

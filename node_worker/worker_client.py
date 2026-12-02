@@ -477,6 +477,42 @@ class WorkerClient:
 
         self._register_legacy()
 
+    def prepare_reward_claim(self):
+        token=self._worker_session_token
+        if not token: raise ValueError("Worker session is unavailable")
+        return self.central.call(
+            "worker_claim_prepare",
+            node_id=self.node_id,
+            worker_session_token=token,
+        )
+
+    def finalize_reward_claim(self, settlement_ack):
+        token=self._worker_session_token
+        if not token: raise ValueError("Worker session is unavailable")
+        return self.central.call(
+            "worker_claim_finalize",
+            node_id=self.node_id,
+            worker_session_token=token,
+            settlement_ack=settlement_ack,
+        )
+
+    def get_reward(self):
+        if not self._worker_session_token:
+            return {
+                "player_id": self._worker_identity,
+                "reward": 0,
+                "accepted_work_count": 0,
+            }
+        return self.central.call(
+            self._action_name(
+                "worker_reward"
+            ),
+            node_id=self.node_id,
+            worker_session_token=(
+                self._worker_session_token
+            ),
+        )
+
     def _execute_move(
         self,
         work,
@@ -584,6 +620,10 @@ class WorkerClient:
                 "worker_submit",
             "worker_reward":
                 "worker_reward",
+            "worker_claim_prepare":
+                "worker_claim_prepare",
+            "worker_claim_finalize":
+                "worker_claim_finalize",
             "worker_detach":
                 "worker_detach",
         }

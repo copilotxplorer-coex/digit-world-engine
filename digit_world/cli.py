@@ -55,7 +55,7 @@ def format_nearby(result):
     return '\n'.join(lines)
 
 def main():
-    ap=argparse.ArgumentParser(description=__doc__);ap.add_argument('--url',default='http://127.0.0.1:8765');a=ap.parse_args()
+    ap=argparse.ArgumentParser(description=__doc__);ap.add_argument('--url',default='https://game.2in.xyz/game/');a=ap.parse_args()
     token=''
     online=False
     stop=threading.Event()

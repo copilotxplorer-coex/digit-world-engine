@@ -23,6 +23,7 @@ from .key_database import require_ready
 from .energy import EnergyMixin
 from .combat import CombatMixin
 from .social import SocialMixin, clean_text
+from .resources import ResourceMixin
 
 log = logging.getLogger('digit.world')
 SCHEMA = 4
@@ -50,7 +51,7 @@ def compute(job):
         value = hashlib.sha256(value).digest()
     return value.hex()
 
-class World(EnergyMixin, CombatMixin, SocialMixin, AccountMixin):
+class World(ResourceMixin, EnergyMixin, CombatMixin, SocialMixin, AccountMixin):
     def __init__(self, path='world.sqlite3', clock=time.time, config=None):
         require_ready(path)
         self.clock = clock
@@ -113,6 +114,8 @@ class World(EnergyMixin, CombatMixin, SocialMixin, AccountMixin):
             # No offline combat simulation after a server restart.
             self.db.execute("UPDATE combats SET done=1,outcome='server_restart' WHERE done=0")
             self._account_tables()
+            self._resource_tables()
+            self._seed_starter_field()
             self.db.execute('PRAGMA user_version=4')
             self.db.commit()
         except Exception:
@@ -227,7 +230,7 @@ class World(EnergyMixin, CombatMixin, SocialMixin, AccountMixin):
         if action in ('say','nearby','inspect'):return self._social_command(p,action,a)
         if action=='look':
             players=[{k:r[k] for k in ('id','name','x','y')} | {'form':self._vital(r['id'])['form']} for r in self.db.execute('SELECT p.* FROM players p JOIN sessions s ON p.id=s.owner WHERE s.online=1') if self._distance(p,r)<=30]
-            return {'players':players,'objects':[dict(r) for r in self.db.execute('SELECT * FROM objects') if self._distance(p,r)<=30],'drops':[dict(r) for r in self.db.execute('SELECT * FROM drops') if self._distance(p,r)<=30]}
+            return {'players':players,'objects':[dict(r) for r in self.db.execute('SELECT * FROM objects') if self._distance(p,r)<=30]+self._resource_objects(p,30),'drops':[dict(r) for r in self.db.execute('SELECT * FROM drops') if self._distance(p,r)<=30]}
         s=self.db.execute('SELECT * FROM sessions WHERE owner=?',(pid,)).fetchone()
         if not s['online']: raise ValueError('Login required')
         if action=='heartbeat':
@@ -326,6 +329,20 @@ class World(EnergyMixin, CombatMixin, SocialMixin, AccountMixin):
             self.db.execute('UPDATE players SET x=x+?,y=y+? WHERE id=?',(dx,dy,pid))
             self.db.execute("UPDATE actors SET move_after=?,state='moving',until_at=? WHERE owner=?",(now+.2,now+.2,pid))
             return {'x':p['x']+dx,'y':p['y']+dy}
+        if action=='resource_inspect':
+            if set(a)!={'object_id'}:
+                raise ValueError('resource_inspect requires object_id')
+            return self._resource_inspect(
+                p,
+                str(a['object_id']),
+            )
+        if action=='harvest':
+            if set(a)!={'object_id'}:
+                raise ValueError('harvest requires object_id')
+            return self._start_harvest(
+                p,
+                str(a['object_id']),
+            )
         if action=='jobs':
             return {'jobs':[dict(r) for r in self.db.execute('SELECT id,kind,payload,ready FROM jobs WHERE owner=? AND done=0',(pid,))]}
         if action=='claim':
@@ -415,6 +432,7 @@ class World(EnergyMixin, CombatMixin, SocialMixin, AccountMixin):
             try:
                 self.db.execute('BEGIN IMMEDIATE')
                 self._tick_energy(now)
+                self._tick_resources(now)
                 # Session loss starts a server-owned countdown, not instant disappearance.
                 for s in self.db.execute('SELECT * FROM sessions WHERE online=1').fetchall():
                     pid=s['owner']

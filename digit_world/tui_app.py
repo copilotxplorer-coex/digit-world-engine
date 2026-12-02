@@ -229,9 +229,13 @@ class EntityMenuScreen(ModalScreen):
                 ])
             return actions
         if group == 'objects':
+            if self.entity.get('raw', {}).get('kind') == 'resource_node':
+                return [
+                    ('Inspect', 'resource_inspect'),
+                    ('Harvest', 'harvest'),
+                ]
             return [
                 ('Inspect', 'inspect'),
-                ('Pickup', 'pickup'),
             ]
         if group == 'drops':
             return [
@@ -527,9 +531,39 @@ class DigitWorldTui(App):
         elif action == 'pickup':
             self.entity_action_async(
                 'pickup',
-                {'id': entity_id},
+                {'drop_id': entity_id},
                 entity,
             )
+        elif action == 'resource_inspect':
+            self.entity_action_async(
+                'resource_inspect',
+                {'object_id': entity_id},
+                entity,
+            )
+        elif action == 'harvest':
+            self.harvest_async(entity)
+
+    @work(thread=True, exclusive=True, group='harvest')
+    def harvest_async(self, entity):
+        try:
+            result=self.client.call('harvest',{'object_id':entity['id']})
+            self.call_from_thread(
+                self.log_line,
+                f"Harvesting {entity.get('label')} ({float(result['seconds']):.0f}s)",
+            )
+            import time as _time
+            _time.sleep(float(result['seconds'])+0.35)
+            me=self.client.me()
+            look=self.client.look()
+            reward=self.client.worker_reward()
+            events=self.client.events(self.event_cursor)
+        except Exception as exc:
+            self.call_from_thread(self.log_line,'Harvest failed: '+str(exc)); return
+        self.call_from_thread(self._harvest_ready,me,look,reward,events)
+
+    def _harvest_ready(self,me,look,reward,events):
+        self._apply_world(me,look,reward)
+        self._apply_events(events)
 
     @work(thread=True, exclusive=True, group='entity-action')
     def entity_action_async(self, action, args, entity):

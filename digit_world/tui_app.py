@@ -285,6 +285,7 @@ class DigitWorldTui(App):
         self.move_pending = False
         self.pending_login_key = None
         self.worker_reward_value = 0
+        self.session_generation = 0
         self.heartbeat_stop = threading.Event()
     def compose(self) -> ComposeResult:
         with Vertical(id='root'):
@@ -393,6 +394,7 @@ class DigitWorldTui(App):
         self.call_from_thread(self._registration_ready, me, look, reward, events)
 
     def _registration_ready(self, me, look, reward, events):
+        self.session_generation += 1
         self.pending_login_key = None
         self.log_line('Account created and Login Key confirmed')
         self._apply_world(me, look, reward)
@@ -417,6 +419,7 @@ class DigitWorldTui(App):
     def _login_failed(self, message):
         self.log_line('Login failed: ' + message); self.show_login()
     def _login_ready(self, me, look, reward, events):
+        self.session_generation += 1
         self.log_line('Login successful')
         self._apply_world(me, look, reward)
         self._apply_events(events)
@@ -545,24 +548,62 @@ class DigitWorldTui(App):
 
     @work(thread=True, exclusive=True, group='harvest')
     def harvest_async(self, entity):
+        generation = self.session_generation
         try:
-            result=self.client.call('harvest',{'object_id':entity['id']})
-            self.call_from_thread(
-                self.log_line,
-                f"Harvesting {entity.get('label')} ({float(result['seconds']):.0f}s)",
+            result = self.client.call(
+                'harvest',
+                {'object_id': entity['id']},
             )
             import time as _time
-            _time.sleep(float(result['seconds'])+0.35)
-            me=self.client.me()
-            look=self.client.look()
-            reward=self.client.worker_reward()
-            events=self.client.events(self.event_cursor)
+            _time.sleep(float(result['seconds']) + 0.35)
+            if (
+                generation != self.session_generation
+                or not self.client.online
+            ):
+                return
+            me = self.client.me()
+            look = self.client.look()
+            reward = self.client.worker_reward()
+            events = self.client.events(self.event_cursor)
         except Exception as exc:
-            self.call_from_thread(self.log_line,'Harvest failed: '+str(exc)); return
-        self.call_from_thread(self._harvest_ready,me,look,reward,events)
+            if (
+                generation != self.session_generation
+                or not self.client.online
+            ):
+                return
+            self.call_from_thread(
+                self.log_line,
+                'Harvest failed: ' + str(exc),
+            )
+            return
+        if (
+            generation != self.session_generation
+            or not self.client.online
+        ):
+            return
+        self.call_from_thread(
+            self._harvest_ready,
+            generation,
+            me,
+            look,
+            reward,
+            events,
+        )
 
-    def _harvest_ready(self,me,look,reward,events):
-        self._apply_world(me,look,reward)
+    def _harvest_ready(
+        self,
+        generation,
+        me,
+        look,
+        reward,
+        events,
+    ):
+        if (
+            generation != self.session_generation
+            or not self.client.online
+        ):
+            return
+        self._apply_world(me, look, reward)
         self._apply_events(events)
 
     @work(thread=True, exclusive=True, group='entity-action')
@@ -724,8 +765,13 @@ class DigitWorldTui(App):
         except Exception as exc: self.call_from_thread(self.log_line,action+' failed: '+str(exc)); return
         self.call_from_thread(self.log_line,action+': '+str(result))
     def action_logout(self):
-        if self.client.online: self.logout_async()
-        else: self.show_login()
+        if self.client.online:
+            # Invalidate background tasks immediately, before the network
+            # logout request clears the token.
+            self.session_generation += 1
+            self.logout_async()
+        else:
+            self.show_login()
     @work(thread=True, exclusive=True, group='logout')
     def logout_async(self):
         try: self.client.logout()
@@ -743,6 +789,7 @@ class DigitWorldTui(App):
         self.log_line('Logged out')
         self.call_after_refresh(self.show_login)
     def on_unmount(self):
+        self.session_generation += 1
         self.heartbeat_stop.set()
         try:
             if self.client.online: self.client.logout()

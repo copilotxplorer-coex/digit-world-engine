@@ -36,11 +36,26 @@ class ReadWorld(World):
             ids=self._candidates(p)
             if ids is not None:
                 players=[]
-                for r in self.db.execute('SELECT p.* FROM players p JOIN sessions s ON p.id=s.owner WHERE s.online=1'):
+                rows=self.db.execute(
+                    'SELECT p.id,p.name,p.x,p.y,a.state AS actor_state,a.facing AS actor_facing '
+                    'FROM players p '
+                    'JOIN sessions s ON p.id=s.owner '
+                    'LEFT JOIN actors a ON p.id=a.owner '
+                    'WHERE s.online=1'
+                )
+                for r in rows:
                     if (r['id']==p['id'] or ('player',r['id']) in ids) and self._distance(p,r)<=30:
-                        players.append({k:r[k] for k in ('id','name','x','y')} | {'form':self._vital(r['id'])['form']})
+                        players.append({
+                            'id':r['id'],
+                            'name':r['name'],
+                            'x':r['x'],
+                            'y':r['y'],
+                            'form':self._vital(r['id'])['form'],
+                            'state':r['actor_state'] or 'idle',
+                            'facing':float(r['actor_facing'] or 0.0),
+                        })
                 return {'players':players,
-                        'objects':[dict(r) for r in self.db.execute('SELECT * FROM objects') if ('object',r['id']) in ids and self._distance(p,r)<=30],
+                        'objects':[dict(r) for r in self.db.execute('SELECT * FROM objects') if ('object',r['id']) in ids and self._distance(p,r)<=30]+self._resource_objects(p,30),
                         'drops':[dict(r) for r in self.db.execute('SELECT * FROM drops') if ('drop',r['id']) in ids and self._distance(p,r)<=30]}
         return super()._act(p,action,a)
 

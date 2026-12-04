@@ -26,7 +26,7 @@ from .social import SocialMixin, clean_text
 from .resources import ResourceMixin
 
 log = logging.getLogger('digit.world')
-SCHEMA = 5
+SCHEMA = 6
 RECIPES = {
     'brick': {'cost': 2, 'seconds': 2, 'weight': 1},
     'training_blade': {'cost': 4, 'seconds': 2, 'weight': 3},
@@ -89,6 +89,8 @@ class World(ResourceMixin, EnergyMixin, CombatMixin, SocialMixin, AccountMixin):
                 "CREATE TABLE IF NOT EXISTS receipts(owner TEXT,key TEXT,response TEXT,PRIMARY KEY(owner,key))",
                 "CREATE TABLE IF NOT EXISTS sessions(owner TEXT PRIMARY KEY,online INTEGER DEFAULT 0,last_seen REAL DEFAULT 0,logout_at REAL,logout_requested INTEGER DEFAULT 0,last_hit REAL DEFAULT 0)",
                 "CREATE TABLE IF NOT EXISTS actors(owner TEXT PRIMARY KEY,hp REAL DEFAULT 100,stamina REAL DEFAULT 100,facing REAL DEFAULT 0,state TEXT DEFAULT 'idle',until_at REAL DEFAULT 0,active_at REAL DEFAULT 0,resolved INTEGER DEFAULT 0,equipped TEXT,flee INTEGER DEFAULT 0,protect_until REAL DEFAULT 0,move_after REAL DEFAULT 0)",
+                "CREATE TABLE IF NOT EXISTS character_stats(owner TEXT PRIMARY KEY,intelligence INTEGER NOT NULL DEFAULT 10 CHECK(intelligence BETWEEN 1 AND 1000),constitution INTEGER NOT NULL DEFAULT 10 CHECK(constitution BETWEEN 1 AND 1000),agility INTEGER NOT NULL DEFAULT 10 CHECK(agility BETWEEN 1 AND 1000),precision INTEGER NOT NULL DEFAULT 10 CHECK(precision BETWEEN 1 AND 1000))",
+                "CREATE TABLE IF NOT EXISTS character_stat_awards(owner TEXT NOT NULL,condition_id TEXT NOT NULL,stat_key TEXT NOT NULL CHECK(stat_key IN ('intelligence','constitution','agility','precision')),amount INTEGER NOT NULL CHECK(amount > 0),awarded_at REAL NOT NULL,evidence TEXT NOT NULL DEFAULT '{}',PRIMARY KEY(owner,condition_id))",
                 "CREATE TABLE IF NOT EXISTS weapons(id TEXT PRIMARY KEY,owner TEXT,kind TEXT,durability INTEGER,seq INTEGER)",
                 "CREATE TABLE IF NOT EXISTS combats(id TEXT PRIMARY KEY,a TEXT,b TEXT,started REAL,escape_since REAL,done INTEGER DEFAULT 0,outcome TEXT,winner TEXT,loser TEXT)",
                 "CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY AUTOINCREMENT,owner TEXT,message TEXT,created REAL)",
@@ -117,16 +119,17 @@ class World(ResourceMixin, EnergyMixin, CombatMixin, SocialMixin, AccountMixin):
             self._account_tables()
             self._resource_tables()
             self._seed_starter_field()
-            self.db.execute('PRAGMA user_version=5')
+            self.db.execute('PRAGMA user_version=6')
             self.db.commit()
         except Exception:
             self.db.rollback(); self.db.close(); raise
         self.last_tick = self.clock()
-        log.info('world_ready schema=5 migrated_from=%s', version)
+        log.info('world_ready schema=6 migrated_from=%s', version)
 
     def _ensure_actor(self, pid):
         self.db.execute('INSERT OR IGNORE INTO sessions(owner) VALUES(?)', (pid,))
         self.db.execute('INSERT OR IGNORE INTO actors(owner) VALUES(?)', (pid,))
+        self.db.execute('INSERT OR IGNORE INTO character_stats(owner) VALUES(?)', (pid,))
         self._ensure_energy(pid)
 
     def close(self):

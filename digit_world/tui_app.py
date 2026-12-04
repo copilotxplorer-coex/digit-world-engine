@@ -182,6 +182,17 @@ class SaveKeyScreen(ModalScreen):
         self.dismiss(event.button.id == 'confirm')
 
 
+def format_character_status(me):
+    stats = (me or {}).get('base_stats') or {}
+    return (
+        'Character Status | '
+        'Intelligence: ' + str(stats.get('intelligence', '-')) + ' | '
+        'Constitution: ' + str(stats.get('constitution', '-')) + ' | '
+        'Agility: ' + str(stats.get('agility', '-')) + ' | '
+        'Precision: ' + str(stats.get('precision', '-'))
+    )
+
+
 class MenuScreen(ModalScreen):
     CSS = "MenuScreen { align: center middle; } #menu-box { width: 52; height: 25; border: round white; background: black; padding: 1; } #menu-title { text-align: center; height: 2; } #menu-list { height: 1fr; }"
     ITEMS = [('Status','status'),('Look','look'),('Nearby','nearby'),('Events','events'),('Inventory','inventory'),('Jobs','jobs'),('Charge 1','charge'),('Claim Worker Reward','claim_reward'),('Logout','logout'),('Quit','quit')]
@@ -722,7 +733,9 @@ class DigitWorldTui(App):
             )
 
     def _run_menu_action(self, action):
-        if action in ('status', 'look', 'events'):
+        if action == 'status':
+            self.log_line(format_character_status(self.me_data))
+        elif action in ('look', 'events'):
             self.action_refresh_world()
         elif action == 'nearby':
             self.action_nearby()

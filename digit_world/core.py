@@ -230,7 +230,8 @@ class World(ResourceMixin, EnergyMixin, CombatMixin, SocialMixin, AccountMixin):
             return {'events':[dict(r, data=json.loads(r['data'] or '{}')) for r in rows]}
         if action=='me':
             bag=json.loads(p['bag']); s=self.db.execute('SELECT * FROM sessions WHERE owner=?',(pid,)).fetchone()
-            return {k:p[k] for k in ('id','name','x','y','soul','appearance_id')} | {'bag':bag,'weight':self._weight(bag),'capacity':CAPACITY,'online':bool(s['online']),'logout_at':s['logout_at'],'hp':actor['hp'],'stamina':round(actor['stamina'],2),'state':actor['state'],'equipped':actor['equipped'],'weapons':[dict(r) for r in self.db.execute('SELECT id,kind,durability,seq FROM weapons WHERE owner=? ORDER BY seq,id',(pid,))],'combat':dict(self._combat(pid)) if self._combat(pid) else None,**self._energy_status(pid),'last_combat':self._last_combat(pid)}
+            stats=self.db.execute('SELECT intelligence,constitution,agility,precision FROM character_stats WHERE owner=?',(pid,)).fetchone()
+            return {k:p[k] for k in ('id','name','x','y','soul','appearance_id')} | {'bag':bag,'base_stats':dict(stats),'weight':self._weight(bag),'capacity':CAPACITY,'online':bool(s['online']),'logout_at':s['logout_at'],'hp':actor['hp'],'stamina':round(actor['stamina'],2),'state':actor['state'],'equipped':actor['equipped'],'weapons':[dict(r) for r in self.db.execute('SELECT id,kind,durability,seq FROM weapons WHERE owner=? ORDER BY seq,id',(pid,))],'combat':dict(self._combat(pid)) if self._combat(pid) else None,**self._energy_status(pid),'last_combat':self._last_combat(pid)}
         if action in ('say','nearby','inspect'):return self._social_command(p,action,a)
         if action=='look':
             rows=self.db.execute(

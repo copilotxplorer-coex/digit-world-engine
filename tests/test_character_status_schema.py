@@ -320,3 +320,27 @@ def test_character_stat_award_condition_is_unique_per_owner():
             )
     finally:
         world.close()
+
+
+def test_me_exposes_base_character_stats():
+    world = World(":memory:")
+    try:
+        pending = world.execute(
+            "",
+            "key_register",
+            {"name": "StatusReadContract", "ack_key_loss": True},
+        )
+        confirmed = world.execute(
+            pending["token"],
+            "key_confirm",
+            {"key": pending["login_key"], "ack_saved": True},
+        )
+        result = world.execute(confirmed["token"], "me", {})
+        assert result["base_stats"] == {
+            "intelligence": 10,
+            "constitution": 10,
+            "agility": 10,
+            "precision": 10,
+        }
+    finally:
+        world.close()

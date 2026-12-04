@@ -229,7 +229,26 @@ class World(ResourceMixin, EnergyMixin, CombatMixin, SocialMixin, AccountMixin):
             return {k:p[k] for k in ('id','name','x','y','soul')} | {'bag':bag,'weight':self._weight(bag),'capacity':CAPACITY,'online':bool(s['online']),'logout_at':s['logout_at'],'hp':actor['hp'],'stamina':round(actor['stamina'],2),'state':actor['state'],'equipped':actor['equipped'],'weapons':[dict(r) for r in self.db.execute('SELECT id,kind,durability,seq FROM weapons WHERE owner=? ORDER BY seq,id',(pid,))],'combat':dict(self._combat(pid)) if self._combat(pid) else None,**self._energy_status(pid),'last_combat':self._last_combat(pid)}
         if action in ('say','nearby','inspect'):return self._social_command(p,action,a)
         if action=='look':
-            players=[{k:r[k] for k in ('id','name','x','y')} | {'form':self._vital(r['id'])['form']} for r in self.db.execute('SELECT p.* FROM players p JOIN sessions s ON p.id=s.owner WHERE s.online=1') if self._distance(p,r)<=30]
+            rows=self.db.execute(
+                'SELECT p.id,p.name,p.x,p.y,a.state AS actor_state,a.facing AS actor_facing '
+                'FROM players p '
+                'JOIN sessions s ON p.id=s.owner '
+                'LEFT JOIN actors a ON p.id=a.owner '
+                'WHERE s.online=1'
+            )
+            players=[
+                {
+                    'id':r['id'],
+                    'name':r['name'],
+                    'x':r['x'],
+                    'y':r['y'],
+                    'form':self._vital(r['id'])['form'],
+                    'state':r['actor_state'] or 'idle',
+                    'facing':float(r['actor_facing'] or 0.0),
+                }
+                for r in rows
+                if self._distance(p,r)<=30
+            ]
             return {'players':players,'objects':[dict(r) for r in self.db.execute('SELECT * FROM objects') if self._distance(p,r)<=30]+self._resource_objects(p,30),'drops':[dict(r) for r in self.db.execute('SELECT * FROM drops') if self._distance(p,r)<=30]}
         s=self.db.execute('SELECT * FROM sessions WHERE owner=?',(pid,)).fetchone()
         if not s['online']: raise ValueError('Login required')

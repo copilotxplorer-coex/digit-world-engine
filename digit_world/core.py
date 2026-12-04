@@ -26,7 +26,7 @@ from .social import SocialMixin, clean_text
 from .resources import ResourceMixin
 
 log = logging.getLogger('digit.world')
-SCHEMA = 4
+SCHEMA = 5
 RECIPES = {
     'brick': {'cost': 2, 'seconds': 2, 'weight': 1},
     'training_blade': {'cost': 4, 'seconds': 2, 'weight': 3},
@@ -82,7 +82,7 @@ class World(ResourceMixin, EnergyMixin, CombatMixin, SocialMixin, AccountMixin):
         try:
             self.db.execute('BEGIN IMMEDIATE')
             statements = [
-                "CREATE TABLE IF NOT EXISTS players(id TEXT PRIMARY KEY,name TEXT UNIQUE,token TEXT UNIQUE,x REAL DEFAULT 0,y REAL DEFAULT 0,soul INTEGER DEFAULT 0,bag TEXT DEFAULT '{}')",
+                "CREATE TABLE IF NOT EXISTS players(id TEXT PRIMARY KEY,name TEXT UNIQUE,token TEXT UNIQUE,x REAL DEFAULT 0,y REAL DEFAULT 0,soul INTEGER DEFAULT 0,bag TEXT DEFAULT '{}',appearance_id TEXT NOT NULL DEFAULT 'default_humanoid')",
                 "CREATE TABLE IF NOT EXISTS objects(id TEXT PRIMARY KEY,kind TEXT,x REAL,y REAL,progress INTEGER DEFAULT 0)",
                 "CREATE TABLE IF NOT EXISTS drops(id TEXT PRIMARY KEY,item TEXT,qty INTEGER,x REAL,y REAL)",
                 "CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,owner TEXT,kind TEXT,payload TEXT,ready REAL,done INTEGER DEFAULT 0)",
@@ -99,6 +99,7 @@ class World(ResourceMixin, EnergyMixin, CombatMixin, SocialMixin, AccountMixin):
             for sql in statements: self.db.execute(sql)
             self.db.execute("CREATE TABLE IF NOT EXISTS vitals(owner TEXT PRIMARY KEY,energy REAL,form TEXT DEFAULT 'normal',updated_at REAL,charge_ready REAL DEFAULT 0,auto_enabled INTEGER DEFAULT 0,auto_threshold REAL DEFAULT 25,auto_amount INTEGER DEFAULT 1,auto_reserve INTEGER DEFAULT 0)")
             for table, additions in {
+                'players': [('appearance_id',"TEXT NOT NULL DEFAULT 'default_humanoid'")],
                 'actors': [('retreat_reason','TEXT'),('decision_seq','INTEGER DEFAULT 0')],
                 'events': [('kind',"TEXT DEFAULT 'message'"),('data',"TEXT DEFAULT '{}'" )],
                 'combats': [('detail',"TEXT DEFAULT '{}'" )],
@@ -116,12 +117,12 @@ class World(ResourceMixin, EnergyMixin, CombatMixin, SocialMixin, AccountMixin):
             self._account_tables()
             self._resource_tables()
             self._seed_starter_field()
-            self.db.execute('PRAGMA user_version=4')
+            self.db.execute('PRAGMA user_version=5')
             self.db.commit()
         except Exception:
             self.db.rollback(); self.db.close(); raise
         self.last_tick = self.clock()
-        log.info('world_ready schema=4 migrated_from=%s', version)
+        log.info('world_ready schema=5 migrated_from=%s', version)
 
     def _ensure_actor(self, pid):
         self.db.execute('INSERT OR IGNORE INTO sessions(owner) VALUES(?)', (pid,))

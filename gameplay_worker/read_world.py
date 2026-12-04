@@ -37,7 +37,7 @@ class ReadWorld(World):
             if ids is not None:
                 players=[]
                 rows=self.db.execute(
-                    'SELECT p.id,p.name,p.x,p.y,a.state AS actor_state,a.facing AS actor_facing '
+                    'SELECT p.id,p.name,p.x,p.y,p.appearance_id,a.state AS actor_state,a.facing AS actor_facing '
                     'FROM players p '
                     'JOIN sessions s ON p.id=s.owner '
                     'LEFT JOIN actors a ON p.id=a.owner '
@@ -50,6 +50,7 @@ class ReadWorld(World):
                             'name':r['name'],
                             'x':r['x'],
                             'y':r['y'],
+                            'appearance_id':r['appearance_id'],
                             'form':self._vital(r['id'])['form'],
                             'state':r['actor_state'] or 'idle',
                             'facing':float(r['actor_facing'] or 0.0),

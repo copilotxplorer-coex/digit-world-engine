@@ -276,3 +276,22 @@ def test_look_exposes_actor_state_and_facing():
 
     assert visible_player["state"] == "moving"
     assert visible_player["facing"] == 1.5707963267948966
+
+
+def test_me_exposes_appearance_id():
+    world = create_world()
+    player = world._p("p1")
+    result = world._act(player, "me", {})
+    assert result["appearance_id"] == "default_humanoid"
+
+
+def test_look_exposes_appearance_id():
+    world = create_world()
+    player = world._p("p1")
+    result = world._act(player, "look", {})
+    visible_player = next(
+        item
+        for item in result["players"]
+        if item["id"] == "p1"
+    )
+    assert visible_player["appearance_id"] == "default_humanoid"

@@ -208,14 +208,16 @@ def test_pickup_by_drop_id():
             item,
             qty,
             x,
-            y
+            y,
+            map_id
         )
         VALUES(
             'drop1',
             'stone',
             2,
             -8.0,
-            -6.0
+            -6.0,
+            (SELECT map_id FROM players WHERE id='p1')
         )
         """
     )

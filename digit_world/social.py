@@ -33,8 +33,8 @@ class SocialMixin:
 
     def _nearby(self,p):
         result={'origin':{'x':p['x'],'y':p['y']},'radius':VIEW_RADIUS}
-        players=self.db.execute('SELECT p.* FROM players p JOIN sessions s ON s.owner=p.id WHERE s.online=1').fetchall()
-        for key,rows,kind in [('players',players,'player'),('objects',self.db.execute('SELECT * FROM objects').fetchall(),'object'),('drops',self.db.execute('SELECT * FROM drops').fetchall(),'drop')]:
+        players=self.db.execute('SELECT p.id,p.name,p.x,p.y,p.map_id FROM players p JOIN sessions s ON s.owner=p.id WHERE s.online=1 AND p.map_id=?',(p['map_id'],)).fetchall()
+        for key,rows,kind in [('players',players,'player'),('objects',self.db.execute('SELECT id,kind,x,y,progress,map_id FROM objects WHERE map_id=?',(p['map_id'],)).fetchall(),'object'),('drops',self.db.execute('SELECT id,item,qty,x,y,map_id FROM drops WHERE map_id=?',(p['map_id'],)).fetchall(),'drop')]:
             result[key]=sorted([self._public_entity(p,r,kind) for r in rows if self._distance(p,r)<=VIEW_RADIUS],key=lambda e:(e['distance'],e['id']))
         return result
 
@@ -57,7 +57,7 @@ class SocialMixin:
             key='chat_after:'+pid
             row=self.db.execute('SELECT value FROM metadata WHERE key=?',(key,)).fetchone()
             if row and now<float(row['value']):raise ValueError('Local chat cooldown: 2 seconds')
-            recipients=[r['id'] for r in self.db.execute('SELECT p.id,p.x,p.y FROM players p JOIN sessions s ON s.owner=p.id WHERE s.online=1') if self._distance(p,r)<=VIEW_RADIUS]
+            recipients=[r['id'] for r in self.db.execute('SELECT p.id,p.x,p.y FROM players p JOIN sessions s ON s.owner=p.id WHERE s.online=1 AND p.map_id=?',(p['map_id'],)) if self._distance(p,r)<=VIEW_RADIUS]
             payload={'sender_id':pid,'sender_name':p['name'],'text':text,'radius':VIEW_RADIUS}
             # Never send chat content to server logs. Persist only in recipient-private events.
             for recipient in recipients:

@@ -5,7 +5,7 @@ import math
 from coordination.contract import identifier
 
 KIND='nearby_snapshot_v1'
-PROTOCOL=2
+PROTOCOL=3
 MAX_ENTITIES=64
 MAX_AGE=5.0
 
@@ -19,8 +19,8 @@ def validate(snapshot):
     if not isinstance(snapshot,dict) or set(snapshot)!={'world_id','observer','radius','entities'}:raise ValueError('Invalid snapshot fields')
     identifier(snapshot['world_id'])
     observer=snapshot['observer']
-    if not isinstance(observer,dict) or set(observer)!={'id','x','y'}:raise ValueError('Invalid observer')
-    identifier(observer['id']);number(observer['x'],1e6);number(observer['y'],1e6)
+    if not isinstance(observer,dict) or set(observer)!={'id','x','y','map_id'}:raise ValueError('Invalid observer')
+    identifier(observer['id']);identifier(observer['map_id']);number(observer['x'],1e6);number(observer['y'],1e6)
     number(snapshot['radius'],30)
     if snapshot['radius']<=0:raise ValueError('Radius must be >0 and <=30')
     entities=snapshot['entities']

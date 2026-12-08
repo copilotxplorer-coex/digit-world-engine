@@ -16,7 +16,11 @@ def main():
         b_pending=world.execute('', 'key_register', {'name':'ReadFixtureB','ack_key_loss':True})
         b=world.execute(b_pending['token'], 'key_confirm', {'key':b_pending['login_key'],'ack_saved':True})
         world.db.execute('UPDATE players SET x=3,y=4 WHERE id=?',(b['player_id'],))
-        world.db.execute("INSERT INTO objects VALUES('fixture-wall','wall',6,8,1)");world.db.commit()
+        world.db.execute(
+            "INSERT INTO objects(id,kind,x,y,progress,map_id) "
+            "VALUES('fixture-wall','wall',6,8,1,(SELECT map_id FROM players WHERE id=?))",
+            (a['player_id'],),
+        );world.db.commit()
         server=serve(world,port=0,runtime=runtime);thread=threading.Thread(target=server.serve_forever,daemon=True);thread.start();runtime.start();runtime_started=True
         opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))
         def request(action,args=None):

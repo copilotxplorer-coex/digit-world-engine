@@ -74,7 +74,7 @@ class ResourceMixin:
     def _resource_objects(self, player, radius=30.0):
         now=self.clock()
         result=[]
-        for row in self.db.execute("SELECT * FROM resource_nodes ORDER BY id"):
+        for row in self.db.execute("SELECT id,name,item,x,y,yield_min,yield_max,harvest_seconds,respawn_seconds,depleted_until,reserved_by,reserved_until,map_id FROM resource_nodes WHERE map_id=? ORDER BY id",(player["map_id"],)):
             distance=math.hypot(float(player["x"])-row["x"],float(player["y"])-row["y"])
             if distance>radius:
                 continue
@@ -97,7 +97,7 @@ class ResourceMixin:
         return result
 
     def _resource_inspect(self, player, node_id):
-        row=self.db.execute("SELECT * FROM resource_nodes WHERE id=?",(node_id,)).fetchone()
+        row=self.db.execute("SELECT id,name,item,x,y,yield_min,yield_max,harvest_seconds,respawn_seconds,depleted_until,reserved_by,reserved_until,map_id FROM resource_nodes WHERE id=? AND map_id=?",(node_id,player["map_id"])).fetchone()
         if not row:
             raise ValueError("Resource node not found")
         distance=math.hypot(float(player["x"])-row["x"],float(player["y"])-row["y"])
@@ -120,7 +120,7 @@ class ResourceMixin:
             raise ValueError("Login required")
         if self.db.execute("SELECT 1 FROM jobs WHERE owner=? AND kind='harvest' AND done=0",(pid,)).fetchone():
             raise ValueError("One active Harvest allowed")
-        node=self.db.execute("SELECT * FROM resource_nodes WHERE id=?",(node_id,)).fetchone()
+        node=self.db.execute("SELECT id,name,item,x,y,yield_min,yield_max,harvest_seconds,respawn_seconds,depleted_until,reserved_by,reserved_until,map_id FROM resource_nodes WHERE id=? AND map_id=?",(node_id,player["map_id"])).fetchone()
         if not node:
             raise ValueError("Resource node not found")
         if math.hypot(float(player["x"])-node["x"],float(player["y"])-node["y"])>3.0:
@@ -177,8 +177,8 @@ class ResourceMixin:
             if now<float(job["ready"]):
                 continue
             payload=json.loads(job["payload"])
-            node=self.db.execute("SELECT * FROM resource_nodes WHERE id=?",(payload["node_id"],)).fetchone()
             player=self._p(pid)
+            node=self.db.execute("SELECT id,name,item,x,y,yield_min,yield_max,harvest_seconds,respawn_seconds,depleted_until,reserved_by,reserved_until,map_id FROM resource_nodes WHERE id=? AND map_id=?",(payload["node_id"],player["map_id"])).fetchone()
             if not node or node["reserved_by"]!=pid:
                 self._cancel_harvest(job,"reservation lost")
                 continue
@@ -191,8 +191,8 @@ class ResourceMixin:
             bag=json.loads(player["bag"])
             if self._weight(bag)+qty>20:
                 self.db.execute(
-                    "INSERT INTO drops(id,item,qty,x,y) VALUES(?,?,?,?,?)",
-                    (secrets.token_hex(8),node["item"],qty,node["x"],node["y"]),
+                    "INSERT INTO drops(id,item,qty,x,y,map_id) VALUES(?,?,?,?,?,?)",
+                    (secrets.token_hex(8),node["item"],qty,node["x"],node["y"],player["map_id"]),
                 )
                 destination="ground"
             else:

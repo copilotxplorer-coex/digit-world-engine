@@ -292,7 +292,8 @@ class World(ResourceMixin, EnergyMixin, CombatMixin, SocialMixin, AccountMixin):
                 'FROM players p '
                 'JOIN sessions s ON p.id=s.owner '
                 'LEFT JOIN actors a ON p.id=a.owner '
-                'WHERE s.online=1'
+                    'WHERE s.online=1 AND p.map_id=?'
+                ,(p['map_id'],),
             )
             players=[
                 {
@@ -308,7 +309,7 @@ class World(ResourceMixin, EnergyMixin, CombatMixin, SocialMixin, AccountMixin):
                 for r in rows
                 if self._distance(p,r)<=30
             ]
-            return {'players':players,'objects':[dict(r) for r in self.db.execute('SELECT * FROM objects') if self._distance(p,r)<=30]+self._resource_objects(p,30),'drops':[dict(r) for r in self.db.execute('SELECT * FROM drops') if self._distance(p,r)<=30]}
+            return {'players':players,'objects':[dict(r) for r in self.db.execute('SELECT id,kind,x,y,progress,map_id FROM objects WHERE map_id=?',(p['map_id'],)) if self._distance(p,r)<=30]+self._resource_objects(p,30),'drops':[dict(r) for r in self.db.execute('SELECT id,item,qty,x,y,map_id FROM drops WHERE map_id=?',(p['map_id'],)) if self._distance(p,r)<=30]}
         s=self.db.execute('SELECT * FROM sessions WHERE owner=?',(pid,)).fetchone()
         if not s['online']: raise ValueError('Login required')
         if action=='heartbeat':
@@ -458,10 +459,10 @@ class World(ResourceMixin, EnergyMixin, CombatMixin, SocialMixin, AccountMixin):
         if action=='place':
             if a.get('kind','wall')!='wall': raise ValueError('Only wall supported')
             if self.db.execute('SELECT COUNT(*) FROM objects').fetchone()[0]>=1000: raise ValueError('Prototype object limit')
-            oid=secrets.token_hex(8); self.db.execute("INSERT INTO objects VALUES(?,'wall',?,?,0)",(oid,p['x'],p['y']))
+            oid=secrets.token_hex(8); self.db.execute("INSERT INTO objects(id,kind,x,y,progress,map_id) VALUES(?,'wall',?,?,0,?)",(oid,p['x'],p['y'],p['map_id']))
             return {'object_id':oid,'required_bricks':4}
         if action in ('build','dismantle'):
-            o=self.db.execute('SELECT * FROM objects WHERE id=?',(a['object_id'],)).fetchone(); self._near(p,o)
+            o=self.db.execute('SELECT id,kind,x,y,progress,map_id FROM objects WHERE id=? AND map_id=?',(a['object_id'],p['map_id'])).fetchone(); self._near(p,o)
             marker='work:'+pid; last=self.db.execute('SELECT ready FROM jobs WHERE id=?',(marker,)).fetchone()
             if last and now<last['ready']: raise ValueError('Work step cooldown')
             if action=='build':
@@ -471,7 +472,7 @@ class World(ResourceMixin, EnergyMixin, CombatMixin, SocialMixin, AccountMixin):
             else:
                 if o['progress']<=0: raise ValueError('No material to dismantle')
                 progress=o['progress']-1
-                if o['progress']%2==0: self.db.execute('INSERT INTO drops VALUES(?,?,?,?,?)',(secrets.token_hex(8),'brick',1,o['x'],o['y']))
+                if o['progress']%2==0: self.db.execute('INSERT INTO drops(id,item,qty,x,y,map_id) VALUES(?,?,?,?,?,?)',(secrets.token_hex(8),'brick',1,o['x'],o['y'],p['map_id']))
             self.db.execute("INSERT OR REPLACE INTO jobs VALUES(?,?,'work','{}',?,1)",(marker,pid,now+1))
             if action=='dismantle' and progress==0: self.db.execute('DELETE FROM objects WHERE id=?',(o['id'],))
             else: self.db.execute('UPDATE objects SET progress=? WHERE id=?',(progress,o['id']))
@@ -483,8 +484,10 @@ class World(ResourceMixin, EnergyMixin, CombatMixin, SocialMixin, AccountMixin):
                 if type(qty) is not int or qty<=0 or bag.get(item,0)<qty: raise ValueError('Invalid quantity')
                 if item=='training_blade': raise ValueError('Weapon ground transfers are not implemented yet')
                 bag[item]-=qty; self._bag(pid,bag); did=secrets.token_hex(8)
-                self.db.execute('INSERT INTO drops VALUES(?,?,?,?,?)',(did,item,qty,p['x'],p['y'])); return {'drop_id':did}
-            d=self.db.execute('SELECT * FROM drops WHERE id=?',(a['drop_id'],)).fetchone(); self._near(p,d)
+                self.db.execute('INSERT INTO drops(id,item,qty,x,y,map_id) VALUES(?,?,?,?,?,?)',(did,item,qty,p['x'],p['y'],p['map_id'])); return {'drop_id':did}
+            d=self.db.execute('SELECT id,item,qty,x,y,map_id FROM drops WHERE id=? AND map_id=?',(a['drop_id'],p['map_id'])).fetchone()
+            if not d: raise ValueError('Drop not found')
+            self._near(p,d)
             if self._weight(bag)+RECIPES.get(d['item'],{'weight':1})['weight']*d['qty']>CAPACITY: raise ValueError('Weight limit exceeded')
             bag[d['item']]=bag.get(d['item'],0)+d['qty']; self._bag(pid,bag)
             if d['item']=='training_blade': self._add_weapon(pid)
@@ -540,7 +543,7 @@ class World(ResourceMixin, EnergyMixin, CombatMixin, SocialMixin, AccountMixin):
                     self.db.execute('UPDATE players SET soul=soul-? WHERE id=?',(recipe['cost'],pid))
                     if self._weight(bag)+recipe['weight']>CAPACITY:
                         destination='ground'
-                        self.db.execute('INSERT INTO drops VALUES(?,?,?,?,?)',(secrets.token_hex(8),item,1,p['x'],p['y']))
+                        self.db.execute('INSERT INTO drops(id,item,qty,x,y,map_id) VALUES(?,?,?,?,?,?)',(secrets.token_hex(8),item,1,p['x'],p['y'],p['map_id']))
                     else:
                         bag[item]=bag.get(item,0)+1; self._bag(pid,bag)
                         if item=='training_blade': self._add_weapon(pid)

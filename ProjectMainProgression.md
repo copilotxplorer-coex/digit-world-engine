@@ -1,0 +1,427 @@
+# Digit World Engine: Project Main Progression
+
+> Canonical handoff document for starting a new session, coordinating multiple developers, tracking the backlog, and recording every completed project update.
+>
+> **Last updated:** 2026-12-08  
+> **Primary branch:** `main`  
+> **Repository:** `copilotxplorer-coex/digit-world-engine`  
+> **Latest confirmed commit:** `db18c42` (`Expose warp proximity in player state`)
+
+---
+
+## Document Workflow
+
+1. Read **Section 5: Active Work** before modifying any file.
+2. Select one task from **Section 2** and register the owner, start time, estimated duration, reservation expiry, affected files, and required test gates.
+3. Do not edit production files manually. Use a `.py` patch that validates source fingerprints, creates backups, compiles changed files, runs focused tests, and rolls back on failure.
+4. After tests, commit, and push succeed:
+   - Mark the task as `DONE`.
+   - Add an entry to **Section 4: Update History**.
+   - Close or remove the corresponding entry in **Section 5**.
+   - Update the latest commit and date at the top of this document.
+5. Never use `git add .`. Stage only the files belonging to the current Work ID.
+6. Let deployment automation update the VPS from Git. Do not patch production directly on the VPS.
+
+---
+
+# Section 1: Project Description
+
+## 1.1 Overview
+
+**Digit World Engine** is an online digital-world game engine intended to support CLI/TUI, 2D, and 3D clients. The Server and authorized Nodes are authoritative for gameplay, movement, combat, inventory, resources, character status, and Map state.
+
+Core engineering principles:
+
+- The Central Server stores critical records and commits permanent results.
+- Nodes process gameplay only for the areas covered by their current authority.
+- Clients submit intent and render results. Clients do not decide authoritative gameplay outcomes.
+- Gameplay state and visual presentation contracts remain independent of client assets.
+- Retrying the same operation must return the same result and must not apply the operation twice.
+- Schema changes require migration, database backup, regression tests, and rollback protection.
+- Development proceeds one scoped step at a time after inspecting the current source. API names and source structures must never be guessed.
+
+## 1.2 Implemented Systems
+
+### Authentication and Sessions
+
+- Login Key authentication.
+- Migration path from legacy password access to Login Keys.
+- Server-owned session and logout countdown.
+- Request receipts and command idempotency.
+
+### Gameplay
+
+- Server/Node-authoritative movement.
+- Movement bounds derived from the current Map dimensions.
+- Combat, block, dodge, stamina, and equipment systems.
+- Harvesting, resource depletion, persistent respawn state, and resource reservation.
+- Inventory, ground drops, and pickup by `drop_id`.
+- Build, dismantle, and job workflows.
+- Digit Soul and Worker Reward systems.
+
+### Character
+
+- `appearance_id` for client-side sprite/model selection.
+- Visual contract fields: `state`, `facing`, `form`, and `appearance_id`.
+- Primary character attributes:
+  - `intelligence`
+  - `constitution`
+  - `agility`
+  - `precision`
+- Primary attributes start at 10 and are constrained to the safety range 1–1000.
+- The CLI menu displays all four primary attributes.
+
+### Map
+
+- Schema version 7.
+- Persistent random eight-digit Initial Map ID.
+- Standard Map dimensions of 512 × 512 using centered local coordinates.
+- Valid movement range: `-256 < x < 256` and `-256 < y < 256`.
+- Persistent `template_id`, `asset_set_id`, `map_seed`, `visual_seed`, and `generation_version`.
+- Four directional Warp records, with no more than one Warp per direction.
+- Map Query Isolation for players, objects, drops, resources, social queries, and Read Worker snapshots.
+- CLI Header displays the actual Map ID.
+- CLI `Map Info` menu displays read-only Map and Warp metadata.
+- Authoritative Warp Proximity Read Contract.
+
+## 1.3 Approved Map Concept
+
+- The world is an unbounded four-direction grid of Maps.
+- A Map ID is a random eight-digit numeric string stored as `TEXT`.
+- World coordinates identify a Map. Local coordinates identify positions inside that Map.
+- Standard dimensions are 512 × 512, centered at `(0,0)`.
+- Maps connect only through dedicated Warp Points. Reaching an arbitrary edge position must not change Maps.
+- Initial Warp layout:
+  - North activation `(0,248)`, arrival `(0,232)`
+  - East activation `(248,0)`, arrival `(232,0)`
+  - South activation `(0,-248)`, arrival `(0,-232)`
+  - West activation `(-248,0)`, arrival `(-232,0)`
+  - Activation radius: `3`
+- Warp use requires an explicit player action. Entering the radius must not automatically trigger movement.
+- Entering an existing Map is free.
+- Digit Soul is charged only when opening a previously undiscovered Map.
+- A new player must spawn in an existing eligible Map within a Manhattan distance of 10 Maps from an Active Map. Account creation must never generate a free Map.
+- New Map content is deterministic from the world seed, coordinates, template, and generation version.
+- After generation is committed, the SQL layout becomes the source of truth.
+- The MVP uses `starter_field_v1`; additional biomes and templates are later content work.
+
+## 1.4 Current Limitations
+
+- No `use_warp` action.
+- No second Map created through gameplay.
+- No Map expansion quote/confirmation workflow.
+- No Digit Soul charge for opening a new Map.
+- No production Map handoff implementation.
+- No new-player Map selection within the approved 10-Map radius.
+- No city zoning, spatial-cell partitioning, or deterministic Map content generator.
+- Client prediction and reconciliation remain deferred to a future client-development phase.
+
+---
+
+# Section 2: TODO List
+
+## 2.1 Completed
+
+| ID | Status | Work | Evidence / Commit |
+|---|---|---|---|
+| AUTH-001 | DONE | Login Key authentication foundation | Implemented before this session |
+| STARTER-001 | DONE | Combat cancels an active Harvest | Smoke tests passed |
+| STARTER-002 | DONE | Depleted resource state survives restart | Smoke tests passed |
+| STARTER-003 | DONE | Harvest output becomes a ground drop when the bag is full | Smoke tests passed |
+| STARTER-004 | DONE | Pickup uses `drop_id` | Smoke tests passed |
+| VISUAL-001 | DONE | `look` exposes actor `state` and `facing` | `5e3187a` |
+| WORKER-001 | DONE | Read Worker parity for state, facing, and resources | `93d6b6c` |
+| APPEAR-001 | DONE | Schema v5 adds `appearance_id` | `51cba2e` |
+| APPEAR-002 | DONE | `me`, Central `look`, and Worker `look` expose `appearance_id` | `6ff9414` |
+| STATUS-001 | DONE | Schema v6 adds `character_stats` and `character_stat_awards` | `ede2f60` |
+| STATUS-002 | DONE | CLI menu displays Character Status | `aba7c18` |
+| MAP-001 | DONE | Schema v7 adds `maps`, `map_warps`, Initial Map, and entity ownership | `9cc84e3` |
+| MAP-002 | DONE | Map Read Contract and CLI Header use the actual Map ID | `faafe4f` |
+| MAP-003 | DONE | Read-only CLI `Map Info` menu | `c4eedef` |
+| MAP-004 | DONE | Map Query Isolation across Central, Social, Resources, and Read Worker | `8a5abe0` |
+| MAP-005 | DONE | Centered Map Movement Bounds | `5ba7138` |
+| MAP-006 | DONE | Warp Proximity Read Contract | `db18c42` |
+
+## 2.2 Pending Work
+
+### Priority: Map and Warp
+
+| ID | Status | Work | Dependency | Scope / Constraint |
+|---|---|---|---|---|
+| MAP-007 | TODO | Read-only CLI Warp Prompt | MAP-006 | Show a nearby Warp; do not move the player |
+| MAP-008 | TODO | Read-only destination resolution | MAP-007 | Report existing destination or `Undiscovered` |
+| MAP-009 | TODO | Expansion quote contract | MAP-008 | Calculate Digit Soul cost without charging it |
+| MAP-010 | TODO | Expansion operation schema and state machine | MAP-009 | RECEIVED/PENDING/COMMITTED/CANCELLED/CONFLICT/REJECTED |
+| MAP-011 | TODO | Atomic Map creation, Warp creation, and Digit Soul charge | MAP-010 | Map and payment must commit together |
+| MAP-012 | TODO | `use_warp` for an existing destination Map | MAP-010 | Recheck proximity and use Map handoff |
+| MAP-013 | TODO | Map handoff integration | MAP-012 | No overlapping authority; retry the same operation |
+| MAP-014 | TODO | Warp exit-to-rearm debounce | MAP-012 | Player must leave the radius before reuse |
+| MAP-015 | TODO | New-player spawn within 10 Maps of an Active Map | MAP-011 | Existing eligible Maps only |
+| MAP-016 | TODO | Map dormancy and activation contract | MAP-013 | One Node may serve multiple Maps |
+
+### Map Content and Cities
+
+| ID | Status | Work | Dependency | Scope / Constraint |
+|---|---|---|---|---|
+| CONTENT-001 | TODO | Deterministic Map generator v1 | MAP-011 | Seed, template, and generation version |
+| CONTENT-002 | TODO | Per-Map resource layout | CONTENT-001 | Reserve Warp, arrival, spawn, and main routes |
+| CONTENT-003 | TODO | Semantic asset-manifest contract | CONTENT-001 | Asset set, lighting, terrain, and ambient profiles |
+| CONTENT-004 | TODO | Decorative vs gameplay asset separation | CONTENT-003 | Decorative assets do not enter gameplay SQL |
+| CITY-001 | TODO | 32 × 32 spatial cells | MAP-011 | 16 × 16 cells per Map |
+| CITY-002 | TODO | Build zoning masks | CITY-001 | BUILDABLE/ROAD/WARP/ARRIVAL/SPAWN/LANDMARK |
+| CITY-003 | TODO | Main roads and reserved City Center | CITY-002 | Main road width 12; center approximately 64 × 64 |
+| CITY-004 | TODO | Resource respawn occupancy check | CITY-002 | No respawn inside structures |
+| CITY-005 | TODO | Multi-Map cities and district metadata | MAP-013 | Core/residential/industrial/farmland districts |
+
+### Character Status
+
+| ID | Status | Work | Dependency | Scope / Constraint |
+|---|---|---|---|---|
+| STATUS-003 | TODO | Atomic server-owned award helper | STATUS-001 | Receipt and increment in one transaction |
+| STATUS-004 | TODO | First primary-attribute condition | STATUS-003 | One condition at a time; no client-selected awards |
+| STATUS-005 | TODO | Constitution-derived maximum HP | STATUS-004 | Update initialization, reset, and healing clamp together |
+| STATUS-006 | TODO | Agility-derived stamina and regeneration | STATUS-004 | Do not change movement speed yet |
+| STATUS-007 | TODO | Precision and Intelligence effects | STATUS-004 | Separate balancing tasks |
+
+### Server and Nodes
+
+| ID | Status | Work | Dependency | Scope / Constraint |
+|---|---|---|---|---|
+| NODE-001 | TODO | Map authority lease | MAP-013 | A Map is not permanently bound to one machine |
+| NODE-002 | TODO | Region Epoch and authority version in Map operations | NODE-001 | Reject stale authority |
+| NODE-003 | TODO | Collision and terrain movement validation | CONTENT-001 | Vector and bounds checks already exist |
+| NODE-004 | TODO | Spatial replication by Map and cell | CITY-001 | Eliminate full-Map scans |
+
+### Deferred Client Phase
+
+| ID | Status | Work | Dependency | Scope / Constraint |
+|---|---|---|---|---|
+| CLIENT-001 | DEFERRED | 2D animation mapping from state/facing/appearance | Stable server content | Client phase |
+| CLIENT-002 | DEFERRED | 3D/VRM presentation mapping | Stable server content | Client phase |
+| CLIENT-003 | DEFERRED | Predict Move and reconciliation | Stable movement protocol | Input sequence, acknowledgement, replay, correction |
+| CLIENT-004 | DEFERRED | Real-time movement replication stream | NODE-004 | WebSocket may be evaluated later |
+
+## 2.3 Backlog Entry Template
+
+```text
+| NEW-ID | TODO | Work name | Dependency | Scope / prohibition |
+```
+
+---
+
+# Section 3: Developers
+
+| Name | Role | Responsibility | Status |
+|---|---|---|---|
+| Aisarayut300 K.Gear | Project Owner / Supervisor / Lead Developer | Architecture decisions, concept approval, patch execution, testing, commit, and push | Active |
+| Microsoft Copilot | AI Engineering Assistant | Source analysis, contract design, inspection/test/production patch creation, regression review, and diff review | Active |
+| Add later | Developer | Define module and file ownership | Planned |
+
+## Developer Entry Template
+
+```text
+| Name | Role | Responsibility | Active/Paused/Left |
+```
+
+---
+
+# Section 4: Update History
+
+> Add each new entry at the top after tests, commit, and push succeed.
+
+## 2026-12-08
+
+### `db18c42` — Expose warp proximity in player state
+
+- Added authoritative Warp Proximity to `me`.
+- Uses Euclidean distance and `activation_radius`.
+- Chooses the nearest enabled Warp in the current Map.
+- Does not expose `use_warp` or create a new Map.
+- Map and Warp Proximity tests passed: 20.
+
+### `5ba7138` — Enforce centered map movement bounds
+
+- Enforced Movement Bounds from the current Map dimensions.
+- Runtime and local fallback use the same validator.
+- Rejects NaN, Infinity, and positions on or outside the boundary.
+- Movement Bounds tests passed: 8.
+
+### `8a5abe0` — Enforce map query isolation
+
+- Isolated players, objects, drops, resources, social queries, and Read Worker snapshots by `map_id`.
+- Added observer `map_id` to the Read Worker protocol.
+- Central/Worker parity and fallback gates passed.
+- Map Query Isolation tests passed: 6.
+
+### `c4eedef` — Add read-only Map Info menu
+
+- Added the `Map Info` menu entry.
+- Displays Map metadata and all four Warp records.
+- Remains read-only.
+
+### `faafe4f` — Expose current map in CLI header
+
+- Added the Map Read Contract to `me`.
+- CLI Header displays the actual eight-digit Map ID.
+- Added Header and Map Read Contract tests.
+
+### `9cc84e3` — Add map schema v7 foundation
+
+- Added `maps`, `map_warps`, Initial Map, and entity ownership.
+- Added `resource_nodes.map_id`.
+- Added schema migration from v6 to v7.
+
+## 2026-12-04
+
+### `aba7c18` — Show character status in CLI menu
+
+- Added `base_stats` to `me`.
+- CLI Menu displays all four primary character attributes.
+
+### `ede2f60` — Add character status schema v6 foundation
+
+- Added `character_stats` and `character_stat_awards`.
+- Added default value 10 and safety constraints 1–1000.
+
+### `6ff9414` — Expose appearance ID to game clients
+
+- Added `appearance_id` to `me`, Central `look`, and Worker `look`.
+
+### `51cba2e` — Add appearance schema v5 migration
+
+- Added the `appearance_id` schema and migration.
+
+### `93d6b6c` — Keep Read Worker look response in parity
+
+- Added Read Worker parity for state, facing, and resources.
+
+### `5e3187a` — Expose actor state and facing in look response
+
+- Added the visual-state contract for clients.
+
+## Update Entry Template
+
+```markdown
+## YYYY-MM-DD
+
+### `commit` — Work title
+
+- Changes made
+- Tests and gates passed
+- Remaining constraints
+```
+
+---
+
+# Section 5: Active Work
+
+> Every developer must register the work here before modifying files. Reservations reduce conflicts between concurrent contributors.
+
+## Active Work Table
+
+| Work ID | Owner | Work | Reserved Files / Modules | Start | Estimate | Reservation Expiry | Status | Notes |
+|---|---|---|---|---|---|---|---|---|
+| MAP-007 | Unassigned | Read-only CLI Warp Prompt | `digit_world/tui_app.py`, related tests | - | 1–2 hours | - | READY | Do not add `use_warp` in this task |
+
+## Work Reservation Rules
+
+1. A small task may reserve files for no more than **2 hours**.
+2. A migration or cross-module task may reserve files for no more than **4 hours** and must post a checkpoint every 60 minutes.
+3. A reservation that expires without an update becomes `STALE`. A new developer must inspect the working tree before taking over.
+4. Do not begin work that changes files reserved by another Active Work entry without coordinating with the current owner.
+5. Every Active Work entry must include:
+   - Work ID
+   - Owner
+   - Files or modules
+   - Start time
+   - ETA
+   - Reservation expiry
+   - Required test gates
+6. Use one of these states:
+   - `READY`
+   - `IN_PROGRESS`
+   - `BLOCKED`
+   - `TESTING`
+   - `READY_TO_COMMIT`
+   - `STALE`
+7. Do not combine unrelated Work IDs in one commit.
+
+## Active Work Entry Template
+
+```text
+| WORK-ID | Developer | Work | file1, file2 | YYYY-MM-DD HH:MM | 2 hours | YYYY-MM-DD HH:MM | IN_PROGRESS | test gates |
+```
+
+## Session Handoff Template
+
+```markdown
+### Session Handoff
+
+- Current commit:
+- Current branch:
+- Work ID:
+- Owner:
+- Started at:
+- Reservation expires at:
+- Goal:
+- Files inspected:
+- Files modified:
+- Patch file:
+- Tests passed:
+- Tests failing:
+- Last error:
+- Rollback status:
+- Next exact step:
+- Do not touch:
+```
+
+---
+
+# Quality Gates
+
+Every task must pass the relevant gates before commit:
+
+```text
+py -m py_compile <files>
+py -m pytest <target tests> -v
+git diff --check
+git diff --cached --check
+```
+
+Relevant Map and gameplay suites include:
+
+```text
+Movement Bounds
+Map Schema / Read Contract
+Map Query Isolation
+Starter Field Smoke
+Read Worker HTTP parity
+Character Status
+Appearance Migration
+```
+
+## Git Safety
+
+- Stage with `git add -- file1 file2`.
+- Never use `git add .`.
+- Check `git status --short`.
+- Check `git diff --cached --check`.
+- Review the cached diff for only the files owned by the current Work ID.
+- Push only after commit succeeds.
+- Let deployment automation update the VPS.
+
+---
+
+# New Session Start
+
+1. Compare the current commit with `db18c42`.
+2. Read the Active Work table in Section 5.
+3. If no developer owns the task, claim `MAP-007`.
+4. Inspect the current source before creating Red Tests.
+5. `MAP-007` is read-only and limited to:
+   - Display `Warp <Direction> in range`.
+   - Display distance and activation radius.
+   - Do not resolve or create a destination Map.
+   - Do not charge Digit Soul.
+   - Do not start handoff.
+6. Update this document after a successful push.

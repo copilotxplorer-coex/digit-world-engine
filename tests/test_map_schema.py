@@ -443,3 +443,142 @@ def test_me_map_warps_are_returned_in_directional_order():
         ]
     finally:
         world.close()
+
+
+def set_player_position(world, player_id, x, y):
+    world.db.execute(
+        "UPDATE players SET x=?,y=? WHERE id=?",
+        (x, y, player_id),
+    )
+    world.db.commit()
+
+
+def test_me_exposes_warp_proximity_read_contract():
+    world = World(":memory:")
+    try:
+        confirmed = confirmed_player(world, "WarpProximityNorth")
+        set_player_position(world, confirmed["player_id"], 0.0, 248.0)
+        result = world.execute(confirmed["token"], "me", {})
+        assert result["warp_proximity"] == {
+            "in_range": True,
+            "warp": {
+                "direction": "north",
+                "distance": 0.0,
+                "activation_radius": 3.0,
+                "enabled": True,
+            },
+        }
+    finally:
+        world.close()
+
+
+def test_me_warp_proximity_uses_euclidean_radius_boundary():
+    world = World(":memory:")
+    try:
+        confirmed = confirmed_player(world, "WarpProximityBoundary")
+        set_player_position(world, confirmed["player_id"], 3.0, 248.0)
+        result = world.execute(confirmed["token"], "me", {})
+        assert result["warp_proximity"]["in_range"] is True
+        assert result["warp_proximity"]["warp"]["direction"] == "north"
+        assert result["warp_proximity"]["warp"]["distance"] == 3.0
+    finally:
+        world.close()
+
+
+def test_me_warp_proximity_is_false_just_outside_radius():
+    world = World(":memory:")
+    try:
+        confirmed = confirmed_player(world, "WarpProximityOutside")
+        set_player_position(world, confirmed["player_id"], 3.01, 248.0)
+        result = world.execute(confirmed["token"], "me", {})
+        assert result["warp_proximity"] == {
+            "in_range": False,
+            "warp": None,
+        }
+    finally:
+        world.close()
+
+
+def test_me_warp_proximity_ignores_disabled_warp():
+    world = World(":memory:")
+    try:
+        confirmed = confirmed_player(world, "WarpProximityDisabled")
+        player = world._p(confirmed["player_id"])
+        world.db.execute(
+            "UPDATE map_warps SET enabled=0 WHERE map_id=? AND direction='north'",
+            (player["map_id"],),
+        )
+        set_player_position(world, confirmed["player_id"], 0.0, 248.0)
+        result = world.execute(confirmed["token"], "me", {})
+        assert result["warp_proximity"] == {
+            "in_range": False,
+            "warp": None,
+        }
+    finally:
+        world.close()
+
+
+def test_me_warp_proximity_only_uses_current_map():
+    world = World(":memory:")
+    try:
+        confirmed = confirmed_player(world, "WarpProximityMapIsolation")
+        world.db.execute(
+            "INSERT INTO maps("
+            "map_id,world_x,world_y,template_id,map_seed,visual_seed,"
+            "generation_version,asset_set_id,width,height,status,"
+            "spawn_enabled,created_at"
+            ") VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (
+                "87654321",
+                1,
+                0,
+                "starter_field_v1",
+                "warp-map-seed",
+                "warp-visual-seed",
+                1,
+                "starter_field_v1",
+                512,
+                512,
+                "READY",
+                1,
+                world.clock(),
+            ),
+        )
+        world.db.execute(
+            "INSERT INTO map_warps("
+            "map_id,direction,local_x,local_y,arrival_x,arrival_y,"
+            "activation_radius,enabled"
+            ") VALUES(?,?,?,?,?,?,?,?)",
+            ("87654321", "north", 0.0, 0.0, 0.0, 10.0, 3.0, 1),
+        )
+        set_player_position(world, confirmed["player_id"], 0.0, 0.0)
+        result = world.execute(confirmed["token"], "me", {})
+        assert result["warp_proximity"] == {
+            "in_range": False,
+            "warp": None,
+        }
+    finally:
+        world.close()
+
+
+def test_me_warp_proximity_selects_nearest_enabled_warp():
+    world = World(":memory:")
+    try:
+        confirmed = confirmed_player(world, "WarpProximityNearest")
+        player = world._p(confirmed["player_id"])
+        world.db.execute(
+            "UPDATE map_warps SET local_x=0,local_y=0,activation_radius=5 "
+            "WHERE map_id=? AND direction='north'",
+            (player["map_id"],),
+        )
+        world.db.execute(
+            "UPDATE map_warps SET local_x=1,local_y=0,activation_radius=5 "
+            "WHERE map_id=? AND direction='east'",
+            (player["map_id"],),
+        )
+        set_player_position(world, confirmed["player_id"], 0.75, 0.0)
+        result = world.execute(confirmed["token"], "me", {})
+        assert result["warp_proximity"]["warp"]["direction"] == "east"
+        assert result["warp_proximity"]["warp"]["distance"] == 0.25
+    finally:
+        world.close()

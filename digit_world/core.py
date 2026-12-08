@@ -279,6 +279,29 @@ class World(ResourceMixin, EnergyMixin, CombatMixin, SocialMixin, AccountMixin):
                 "SELECT direction,local_x,local_y,arrival_x,arrival_y,activation_radius,enabled FROM map_warps WHERE map_id=? ORDER BY CASE direction WHEN 'north' THEN 1 WHEN 'east' THEN 2 WHEN 'south' THEN 3 WHEN 'west' THEN 4 END",
                 (p['map_id'],),
             ).fetchall()
+            proximity_candidates=[]
+            for row in warps:
+                if not row['enabled']:
+                    continue
+                distance=math.hypot(p['x']-row['local_x'],p['y']-row['local_y'])
+                if distance<=row['activation_radius']:
+                    proximity_candidates.append((distance,row))
+            if proximity_candidates:
+                distance,nearest_warp=min(
+                    proximity_candidates,
+                    key=lambda candidate: candidate[0],
+                )
+                warp_proximity={
+                    'in_range':True,
+                    'warp':{
+                        'direction':nearest_warp['direction'],
+                        'distance':round(distance,6),
+                        'activation_radius':nearest_warp['activation_radius'],
+                        'enabled':True,
+                    },
+                }
+            else:
+                warp_proximity={'in_range':False,'warp':None}
             map_data={
                 'world_x':current_map['world_x'],
                 'world_y':current_map['world_y'],
@@ -299,7 +322,7 @@ class World(ResourceMixin, EnergyMixin, CombatMixin, SocialMixin, AccountMixin):
                     'enabled':bool(row['enabled']),
                 } for row in warps],
             }
-            return {k:p[k] for k in ('id','name','x','y','soul','appearance_id','map_id')} | {'bag':bag,'base_stats':dict(stats),'map':map_data,'weight':self._weight(bag),'capacity':CAPACITY,'online':bool(s['online']),'logout_at':s['logout_at'],'hp':actor['hp'],'stamina':round(actor['stamina'],2),'state':actor['state'],'equipped':actor['equipped'],'weapons':[dict(r) for r in self.db.execute('SELECT id,kind,durability,seq FROM weapons WHERE owner=? ORDER BY seq,id',(pid,))],'combat':dict(self._combat(pid)) if self._combat(pid) else None,**self._energy_status(pid),'last_combat':self._last_combat(pid)}
+            return {k:p[k] for k in ('id','name','x','y','soul','appearance_id','map_id')} | {'bag':bag,'base_stats':dict(stats),'map':map_data,'warp_proximity':warp_proximity,'weight':self._weight(bag),'capacity':CAPACITY,'online':bool(s['online']),'logout_at':s['logout_at'],'hp':actor['hp'],'stamina':round(actor['stamina'],2),'state':actor['state'],'equipped':actor['equipped'],'weapons':[dict(r) for r in self.db.execute('SELECT id,kind,durability,seq FROM weapons WHERE owner=? ORDER BY seq,id',(pid,))],'combat':dict(self._combat(pid)) if self._combat(pid) else None,**self._energy_status(pid),'last_combat':self._last_combat(pid)}
         if action in ('say','nearby','inspect'):return self._social_command(p,action,a)
         if action=='look':
             rows=self.db.execute(

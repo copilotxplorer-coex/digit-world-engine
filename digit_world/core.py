@@ -26,7 +26,7 @@ from .social import SocialMixin, clean_text
 from .resources import ResourceMixin
 
 log = logging.getLogger('digit.world')
-SCHEMA = 6
+SCHEMA = 7
 RECIPES = {
     'brick': {'cost': 2, 'seconds': 2, 'weight': 1},
     'training_blade': {'cost': 4, 'seconds': 2, 'weight': 3},
@@ -82,9 +82,9 @@ class World(ResourceMixin, EnergyMixin, CombatMixin, SocialMixin, AccountMixin):
         try:
             self.db.execute('BEGIN IMMEDIATE')
             statements = [
-                "CREATE TABLE IF NOT EXISTS players(id TEXT PRIMARY KEY,name TEXT UNIQUE,token TEXT UNIQUE,x REAL DEFAULT 0,y REAL DEFAULT 0,soul INTEGER DEFAULT 0,bag TEXT DEFAULT '{}',appearance_id TEXT NOT NULL DEFAULT 'default_humanoid')",
-                "CREATE TABLE IF NOT EXISTS objects(id TEXT PRIMARY KEY,kind TEXT,x REAL,y REAL,progress INTEGER DEFAULT 0)",
-                "CREATE TABLE IF NOT EXISTS drops(id TEXT PRIMARY KEY,item TEXT,qty INTEGER,x REAL,y REAL)",
+                "CREATE TABLE IF NOT EXISTS players(id TEXT PRIMARY KEY,name TEXT UNIQUE,token TEXT UNIQUE,x REAL DEFAULT 0,y REAL DEFAULT 0,soul INTEGER DEFAULT 0,bag TEXT DEFAULT '{}',appearance_id TEXT NOT NULL DEFAULT 'default_humanoid',map_id TEXT)",
+                "CREATE TABLE IF NOT EXISTS objects(id TEXT PRIMARY KEY,kind TEXT,x REAL,y REAL,progress INTEGER DEFAULT 0,map_id TEXT)",
+                "CREATE TABLE IF NOT EXISTS drops(id TEXT PRIMARY KEY,item TEXT,qty INTEGER,x REAL,y REAL,map_id TEXT)",
                 "CREATE TABLE IF NOT EXISTS jobs(id TEXT PRIMARY KEY,owner TEXT,kind TEXT,payload TEXT,ready REAL,done INTEGER DEFAULT 0)",
                 "CREATE TABLE IF NOT EXISTS receipts(owner TEXT,key TEXT,response TEXT,PRIMARY KEY(owner,key))",
                 "CREATE TABLE IF NOT EXISTS sessions(owner TEXT PRIMARY KEY,online INTEGER DEFAULT 0,last_seen REAL DEFAULT 0,logout_at REAL,logout_requested INTEGER DEFAULT 0,last_hit REAL DEFAULT 0)",
@@ -97,11 +97,15 @@ class World(ResourceMixin, EnergyMixin, CombatMixin, SocialMixin, AccountMixin):
                 "CREATE TABLE IF NOT EXISTS receipt_v2(owner TEXT,key TEXT,fingerprint TEXT,response TEXT,PRIMARY KEY(owner,key))",
                 "CREATE TABLE IF NOT EXISTS worker_reward_receipts(work_id TEXT PRIMARY KEY,player_id TEXT NOT NULL,amount INTEGER NOT NULL,applied_at REAL NOT NULL)",
                 "CREATE TABLE IF NOT EXISTS metadata(key TEXT PRIMARY KEY,value TEXT)",
+                "CREATE TABLE IF NOT EXISTS maps(map_id TEXT PRIMARY KEY CHECK(length(map_id)=8 AND CAST(map_id AS INTEGER) BETWEEN 10000000 AND 99999999 AND printf('%08d',CAST(map_id AS INTEGER))=map_id),world_x INTEGER NOT NULL,world_y INTEGER NOT NULL,template_id TEXT NOT NULL,map_seed TEXT NOT NULL,visual_seed TEXT NOT NULL,generation_version INTEGER NOT NULL,asset_set_id TEXT NOT NULL,width INTEGER NOT NULL CHECK(width=512),height INTEGER NOT NULL CHECK(height=512),status TEXT NOT NULL CHECK(status IN ('READY','DORMANT','SUSPENDED')),spawn_enabled INTEGER NOT NULL CHECK(spawn_enabled IN (0,1)),created_by TEXT,created_at REAL NOT NULL,UNIQUE(world_x,world_y))",
+                "CREATE TABLE IF NOT EXISTS map_warps(map_id TEXT NOT NULL,direction TEXT NOT NULL CHECK(direction IN ('north','east','south','west')),local_x REAL NOT NULL,local_y REAL NOT NULL,arrival_x REAL NOT NULL,arrival_y REAL NOT NULL,activation_radius REAL NOT NULL CHECK(activation_radius>0),enabled INTEGER NOT NULL CHECK(enabled IN (0,1)),PRIMARY KEY(map_id,direction))",
             ]
             for sql in statements: self.db.execute(sql)
             self.db.execute("CREATE TABLE IF NOT EXISTS vitals(owner TEXT PRIMARY KEY,energy REAL,form TEXT DEFAULT 'normal',updated_at REAL,charge_ready REAL DEFAULT 0,auto_enabled INTEGER DEFAULT 0,auto_threshold REAL DEFAULT 25,auto_amount INTEGER DEFAULT 1,auto_reserve INTEGER DEFAULT 0)")
             for table, additions in {
-                'players': [('appearance_id',"TEXT NOT NULL DEFAULT 'default_humanoid'")],
+                'players': [('appearance_id',"TEXT NOT NULL DEFAULT 'default_humanoid'"),('map_id','TEXT')],
+                'objects': [('map_id','TEXT')],
+                'drops': [('map_id','TEXT')],
                 'actors': [('retreat_reason','TEXT'),('decision_seq','INTEGER DEFAULT 0')],
                 'events': [('kind',"TEXT DEFAULT 'message'"),('data',"TEXT DEFAULT '{}'" )],
                 'combats': [('detail',"TEXT DEFAULT '{}'" )],
@@ -109,6 +113,11 @@ class World(ResourceMixin, EnergyMixin, CombatMixin, SocialMixin, AccountMixin):
                 existing={r[1] for r in self.db.execute('PRAGMA table_info('+table+')')}
                 for name, definition in additions:
                     if name not in existing: self.db.execute('ALTER TABLE '+table+' ADD COLUMN '+name+' '+definition)
+            self._account_tables()
+            self._resource_tables()
+            initial_map_id=self._ensure_initial_map()
+            for table in ('players','objects','drops','resource_nodes'):
+                self.db.execute('UPDATE '+table+' SET map_id=? WHERE map_id IS NULL',(initial_map_id,))
             for p in self.db.execute('SELECT id FROM players').fetchall(): self._ensure_actor(p['id'])
             self.db.execute("DELETE FROM metadata WHERE key LIKE 'handoff:%'")
             self.db.execute('UPDATE sessions SET online=0,logout_at=NULL,logout_requested=0')
@@ -116,19 +125,35 @@ class World(ResourceMixin, EnergyMixin, CombatMixin, SocialMixin, AccountMixin):
             self.db.execute("UPDATE actors SET state=CASE WHEN owner IN (SELECT owner FROM vitals WHERE form='fireball') THEN 'fireball' ELSE 'idle' END,until_at=0,active_at=0,resolved=0,flee=0,retreat_reason=NULL")
             # No offline combat simulation after a server restart.
             self.db.execute("UPDATE combats SET done=1,outcome='server_restart' WHERE done=0")
-            self._account_tables()
-            self._resource_tables()
-            self._seed_starter_field()
-            self.db.execute('PRAGMA user_version=6')
+            self._seed_starter_field(initial_map_id)
+            self.db.execute('PRAGMA user_version=7')
             self.db.commit()
         except Exception:
             self.db.rollback(); self.db.close(); raise
         self.last_tick = self.clock()
-        log.info('world_ready schema=6 migrated_from=%s', version)
+        log.info('world_ready schema=7 migrated_from=%s', version)
+
+    def _ensure_initial_map(self):
+        existing=self.db.execute('SELECT map_id FROM maps WHERE world_x=0 AND world_y=0').fetchone()
+        if existing:return existing['map_id']
+        while True:
+            map_id=str(secrets.randbelow(90000000)+10000000)
+            try:
+                self.db.execute("INSERT INTO maps(map_id,world_x,world_y,template_id,map_seed,visual_seed,generation_version,asset_set_id,width,height,status,spawn_enabled,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",(map_id,0,0,'starter_field_v1',secrets.token_hex(16),secrets.token_hex(16),1,'starter_field_v1',512,512,'READY',1,self.clock()))
+                break
+            except sqlite3.IntegrityError:
+                if self.db.execute('SELECT 1 FROM maps WHERE world_x=0 AND world_y=0').fetchone():
+                    return self.db.execute('SELECT map_id FROM maps WHERE world_x=0 AND world_y=0').fetchone()['map_id']
+        warps=(('north',0.0,248.0,0.0,232.0),('east',248.0,0.0,232.0,0.0),('south',0.0,-248.0,0.0,-232.0),('west',-248.0,0.0,-232.0,0.0))
+        for direction,local_x,local_y,arrival_x,arrival_y in warps:
+            self.db.execute('INSERT INTO map_warps(map_id,direction,local_x,local_y,arrival_x,arrival_y,activation_radius,enabled) VALUES(?,?,?,?,?,?,?,?)',(map_id,direction,local_x,local_y,arrival_x,arrival_y,3.0,1))
+        return map_id
 
     def _ensure_actor(self, pid):
         self.db.execute('INSERT OR IGNORE INTO sessions(owner) VALUES(?)', (pid,))
         self.db.execute('INSERT OR IGNORE INTO actors(owner) VALUES(?)', (pid,))
+        initial=self.db.execute('SELECT map_id FROM maps WHERE world_x=0 AND world_y=0').fetchone()
+        if initial:self.db.execute('UPDATE players SET map_id=? WHERE id=? AND map_id IS NULL',(initial['map_id'],pid))
         self.db.execute('INSERT OR IGNORE INTO character_stats(owner) VALUES(?)', (pid,))
         self._ensure_energy(pid)
 

@@ -44,24 +44,31 @@ class ResourceMixin:
                 respawn_seconds REAL NOT NULL,
                 depleted_until REAL NOT NULL DEFAULT 0,
                 reserved_by TEXT,
-                reserved_until REAL
+                reserved_until REAL,
+                map_id TEXT
             )
             """
         )
+        existing={row[1] for row in self.db.execute("PRAGMA table_info(resource_nodes)")}
+        if "map_id" not in existing:
+            self.db.execute("ALTER TABLE resource_nodes ADD COLUMN map_id TEXT")
         self.db.execute(
-            "CREATE INDEX IF NOT EXISTS resource_nodes_position_idx ON resource_nodes(x,y)"
+            "DROP INDEX IF EXISTS resource_nodes_position_idx"
+        )
+        self.db.execute(
+            "CREATE INDEX IF NOT EXISTS resource_nodes_position_idx ON resource_nodes(map_id,x,y)"
         )
 
-    def _seed_starter_field(self):
+    def _seed_starter_field(self, map_id):
         for spec in RESOURCE_SPECS:
             self.db.execute(
                 """
                 INSERT OR IGNORE INTO resource_nodes(
                     id,name,item,x,y,yield_min,yield_max,
-                    harvest_seconds,respawn_seconds
-                ) VALUES(?,?,?,?,?,?,?,?,?)
+                    harvest_seconds,respawn_seconds,map_id
+                ) VALUES(?,?,?,?,?,?,?,?,?,?)
                 """,
-                spec,
+                spec+(map_id,),
             )
 
     def _resource_objects(self, player, radius=30.0):

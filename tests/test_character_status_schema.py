@@ -98,7 +98,7 @@ def fetch_stats(world, owner):
 def test_new_database_has_character_status_schema():
     world = World(":memory:")
     try:
-        assert world.db.execute("PRAGMA user_version").fetchone()[0] == 6
+        assert world.db.execute("PRAGMA user_version").fetchone()[0] == 7
         names = table_names(world)
         assert "character_stats" in names
         assert "character_stat_awards" in names
@@ -146,7 +146,7 @@ def test_v5_database_migrates_to_v6_with_default_stats(tmp_path):
 
     world = World(path)
     try:
-        assert world.db.execute("PRAGMA user_version").fetchone()[0] == 6
+        assert world.db.execute("PRAGMA user_version").fetchone()[0] == 7
         player = world.db.execute(
             "SELECT name,appearance_id FROM players WHERE id=?",
             ("legacy-status-player",),
@@ -189,7 +189,7 @@ def test_copy_database_accepts_status_schema_versions(tmp_path, version):
 
 
 def test_schema_v7_is_rejected(tmp_path):
-    path = tmp_path / "world-v7.sqlite3"
+    path = tmp_path / "world-v8.sqlite3"
     db = sqlite3.connect(path)
     try:
         db.execute(
@@ -204,7 +204,7 @@ def test_schema_v7_is_rejected(tmp_path):
             "appearance_id TEXT NOT NULL DEFAULT 'default_humanoid'"
             ")"
         )
-        db.execute("PRAGMA user_version=7")
+        db.execute("PRAGMA user_version=8")
         db.commit()
     finally:
         db.close()

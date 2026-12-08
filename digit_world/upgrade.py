@@ -14,7 +14,7 @@ def copy_database(source, destination):
     try:
         if src.execute('PRAGMA quick_check').fetchone()[0]!='ok': raise ValueError('Source integrity check failed')
         version=src.execute('PRAGMA user_version').fetchone()[0]
-        if version not in (0,1,2,3,4,5,6): raise ValueError('Unsupported source schema')
+        if version not in (0,1,2,3,4,5,6,7): raise ValueError('Unsupported source schema')
         # Exclusive file creation prevents accidental replacement of an existing file.
         with destination.open('xb'): pass
         dst=sqlite3.connect(destination)

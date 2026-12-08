@@ -1,0 +1,342 @@
+import re
+import sqlite3
+
+import pytest
+
+from digit_world.core import World
+from digit_world.upgrade import copy_database
+
+
+DIRECTIONS = ("north", "east", "south", "west")
+EXPECTED_WARPS = {
+    "north": (0.0, 248.0, 0.0, 232.0),
+    "east": (248.0, 0.0, 232.0, 0.0),
+    "south": (0.0, -248.0, 0.0, -232.0),
+    "west": (-248.0, 0.0, -232.0, 0.0),
+}
+
+
+def table_names(world):
+    return {
+        row[0]
+        for row in world.db.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'"
+        )
+    }
+
+
+def column_names(world, table):
+    return {
+        row[1]
+        for row in world.db.execute("PRAGMA table_info(" + table + ")")
+    }
+
+
+def initial_map(world):
+    return world.db.execute(
+        "SELECT map_id,world_x,world_y,template_id,map_seed,visual_seed,"
+        "generation_version,asset_set_id,width,height,status,spawn_enabled "
+        "FROM maps WHERE world_x=0 AND world_y=0"
+    ).fetchone()
+
+
+def create_v6_database(path):
+    db = sqlite3.connect(path)
+    try:
+        db.execute(
+            "CREATE TABLE players("
+            "id TEXT PRIMARY KEY,"
+            "name TEXT UNIQUE,"
+            "token TEXT UNIQUE,"
+            "x REAL DEFAULT 0,"
+            "y REAL DEFAULT 0,"
+            "soul INTEGER DEFAULT 0,"
+            "bag TEXT DEFAULT '{}',"
+            "appearance_id TEXT NOT NULL DEFAULT 'default_humanoid'"
+            ")"
+        )
+        db.execute(
+            "CREATE TABLE objects("
+            "id TEXT PRIMARY KEY,kind TEXT,x REAL,y REAL,"
+            "progress INTEGER DEFAULT 0"
+            ")"
+        )
+        db.execute(
+            "CREATE TABLE drops("
+            "id TEXT PRIMARY KEY,item TEXT,qty INTEGER,x REAL,y REAL"
+            ")"
+        )
+        db.execute(
+            "CREATE TABLE jobs("
+            "id TEXT PRIMARY KEY,owner TEXT,kind TEXT,payload TEXT,"
+            "ready REAL,done INTEGER DEFAULT 0"
+            ")"
+        )
+        db.execute(
+            "CREATE TABLE receipts("
+            "owner TEXT,key TEXT,response TEXT,PRIMARY KEY(owner,key)"
+            ")"
+        )
+        db.execute(
+            "CREATE TABLE login_keys("
+            "owner TEXT PRIMARY KEY,digest TEXT UNIQUE NOT NULL"
+            ")"
+        )
+        db.execute(
+            "CREATE TABLE resource_nodes("
+            "id TEXT PRIMARY KEY,"
+            "name TEXT NOT NULL,"
+            "item TEXT NOT NULL,"
+            "x REAL NOT NULL,"
+            "y REAL NOT NULL,"
+            "yield_min INTEGER NOT NULL,"
+            "yield_max INTEGER NOT NULL,"
+            "harvest_seconds REAL NOT NULL,"
+            "respawn_seconds REAL NOT NULL,"
+            "depleted_until REAL NOT NULL DEFAULT 0,"
+            "reserved_by TEXT,"
+            "reserved_until REAL"
+            ")"
+        )
+        db.execute(
+            "INSERT INTO players(id,name,token,x,y) VALUES(?,?,?,?,?)",
+            ("legacy-map-player", "LegacyMap", "legacy-map-token", 4.0, -3.0),
+        )
+        db.execute(
+            "INSERT INTO login_keys(owner,digest) VALUES(?,?)",
+            ("legacy-map-player", "legacy-map-digest"),
+        )
+        db.execute(
+            "INSERT INTO objects(id,kind,x,y,progress) VALUES(?,?,?,?,?)",
+            ("legacy-object", "wall", 7.0, 8.0, 0),
+        )
+        db.execute(
+            "INSERT INTO drops(id,item,qty,x,y) VALUES(?,?,?,?,?)",
+            ("legacy-drop", "stone", 1, 2.0, 3.0),
+        )
+        db.execute(
+            "INSERT INTO resource_nodes("
+            "id,name,item,x,y,yield_min,yield_max,harvest_seconds,respawn_seconds"
+            ") VALUES(?,?,?,?,?,?,?,?,?)",
+            ("legacy-node", "Legacy Node", "wood", -4.0, 6.0, 1, 2, 2.0, 30.0),
+        )
+        db.execute("PRAGMA user_version=6")
+        db.commit()
+    finally:
+        db.close()
+
+
+def test_new_database_has_map_schema_v7():
+    world = World(":memory:")
+    try:
+        assert world.db.execute("PRAGMA user_version").fetchone()[0] == 7
+        names = table_names(world)
+        assert "maps" in names
+        assert "map_warps" in names
+    finally:
+        world.close()
+
+
+def test_initial_map_contract():
+    world = World(":memory:")
+    try:
+        row = initial_map(world)
+        assert row is not None
+        assert re.fullmatch("[0-9]{8}", row["map_id"])
+        assert 10000000 <= int(row["map_id"]) <= 99999999
+        assert (row["world_x"], row["world_y"]) == (0, 0)
+        assert row["template_id"] == "starter_field_v1"
+        assert row["asset_set_id"] == "starter_field_v1"
+        assert row["generation_version"] == 1
+        assert (row["width"], row["height"]) == (512, 512)
+        assert row["status"] == "READY"
+        assert row["spawn_enabled"] == 1
+        assert row["map_seed"]
+        assert row["visual_seed"]
+    finally:
+        world.close()
+
+
+def test_initial_map_has_four_directional_warps():
+    world = World(":memory:")
+    try:
+        map_id = initial_map(world)["map_id"]
+        rows = world.db.execute(
+            "SELECT direction,local_x,local_y,arrival_x,arrival_y,"
+            "activation_radius,enabled "
+            "FROM map_warps WHERE map_id=? ORDER BY direction",
+            (map_id,),
+        ).fetchall()
+        assert {row["direction"] for row in rows} == set(DIRECTIONS)
+        assert len(rows) == 4
+        for row in rows:
+            assert (
+                row["local_x"],
+                row["local_y"],
+                row["arrival_x"],
+                row["arrival_y"],
+            ) == EXPECTED_WARPS[row["direction"]]
+            assert row["activation_radius"] == 3.0
+            assert row["enabled"] == 1
+    finally:
+        world.close()
+
+
+def test_initial_map_identity_persists_after_restart(tmp_path):
+    path = tmp_path / "map-persistence.sqlite3"
+    first = World(path)
+    try:
+        before = tuple(initial_map(first))
+    finally:
+        first.close()
+
+    second = World(path)
+    try:
+        after = tuple(initial_map(second))
+        assert after == before
+        assert second.db.execute("SELECT COUNT(map_id) FROM maps").fetchone()[0] == 1
+        assert second.db.execute("SELECT COUNT(map_id) FROM map_warps").fetchone()[0] == 4
+    finally:
+        second.close()
+
+
+def test_map_coordinates_are_unique():
+    world = World(":memory:")
+    try:
+        row = initial_map(world)
+        with pytest.raises(sqlite3.IntegrityError):
+            world.db.execute(
+                "INSERT INTO maps("
+                "map_id,world_x,world_y,template_id,map_seed,visual_seed,"
+                "generation_version,asset_set_id,width,height,status,"
+                "spawn_enabled,created_at"
+                ") VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (
+                    "87654321",
+                    0,
+                    0,
+                    "starter_field_v1",
+                    "other-map-seed",
+                    "other-visual-seed",
+                    1,
+                    "starter_field_v1",
+                    512,
+                    512,
+                    "READY",
+                    1,
+                    world.clock(),
+                ),
+            )
+    finally:
+        world.close()
+
+
+def test_map_warp_direction_is_unique_per_map():
+    world = World(":memory:")
+    try:
+        map_id = initial_map(world)["map_id"]
+        with pytest.raises(sqlite3.IntegrityError):
+            world.db.execute(
+                "INSERT INTO map_warps("
+                "map_id,direction,local_x,local_y,arrival_x,arrival_y,"
+                "activation_radius,enabled"
+                ") VALUES(?,?,?,?,?,?,?,?)",
+                (map_id, "north", 1.0, 1.0, 2.0, 2.0, 3.0, 1),
+            )
+    finally:
+        world.close()
+
+
+def test_new_entities_are_assigned_to_initial_map():
+    world = World(":memory:")
+    try:
+        map_id = initial_map(world)["map_id"]
+        pending = world.execute(
+            "",
+            "key_register",
+            {"name": "MapOwner", "ack_key_loss": True},
+        )
+        player = world.db.execute(
+            "SELECT map_id FROM players WHERE id=?",
+            (pending["player_id"],),
+        ).fetchone()
+        assert player["map_id"] == map_id
+
+        assert "map_id" in column_names(world, "objects")
+        assert "map_id" in column_names(world, "drops")
+        assert "map_id" in column_names(world, "resource_nodes")
+        assert world.db.execute(
+            "SELECT COUNT(id) FROM resource_nodes WHERE map_id=?",
+            (map_id,),
+        ).fetchone()[0] > 0
+    finally:
+        world.close()
+
+
+def test_v6_database_migrates_all_entities_to_initial_map(tmp_path):
+    path = tmp_path / "world-v6.sqlite3"
+    create_v6_database(path)
+
+    world = World(path)
+    try:
+        assert world.db.execute("PRAGMA user_version").fetchone()[0] == 7
+        map_id = initial_map(world)["map_id"]
+        assert world.db.execute(
+            "SELECT map_id FROM players WHERE id='legacy-map-player'"
+        ).fetchone()["map_id"] == map_id
+        assert world.db.execute(
+            "SELECT map_id FROM objects WHERE id='legacy-object'"
+        ).fetchone()["map_id"] == map_id
+        assert world.db.execute(
+            "SELECT map_id FROM drops WHERE id='legacy-drop'"
+        ).fetchone()["map_id"] == map_id
+        assert world.db.execute(
+            "SELECT map_id FROM resource_nodes WHERE id='legacy-node'"
+        ).fetchone()["map_id"] == map_id
+        assert world.backup_path is not None
+    finally:
+        world.close()
+
+
+@pytest.mark.parametrize("version", [6, 7])
+def test_copy_database_accepts_map_schema_versions(tmp_path, version):
+    source = tmp_path / ("source-v" + str(version) + ".sqlite3")
+    destination = tmp_path / ("copy-v" + str(version) + ".sqlite3")
+    db = sqlite3.connect(source)
+    try:
+        db.execute("CREATE TABLE marker(value TEXT)")
+        db.execute("INSERT INTO marker(value) VALUES('kept')")
+        db.execute("PRAGMA user_version=" + str(version))
+        db.commit()
+    finally:
+        db.close()
+
+    result = copy_database(source, destination)
+    assert result == destination.resolve()
+    copied = sqlite3.connect(destination)
+    try:
+        assert copied.execute("SELECT value FROM marker").fetchone()[0] == "kept"
+        assert copied.execute("PRAGMA user_version").fetchone()[0] == version
+    finally:
+        copied.close()
+
+
+def test_schema_v8_is_rejected(tmp_path):
+    path = tmp_path / "world-v8.sqlite3"
+    db = sqlite3.connect(path)
+    try:
+        db.execute(
+            "CREATE TABLE players("
+            "id TEXT PRIMARY KEY,name TEXT UNIQUE,token TEXT UNIQUE,"
+            "x REAL DEFAULT 0,y REAL DEFAULT 0,soul INTEGER DEFAULT 0,"
+            "bag TEXT DEFAULT '{}',"
+            "appearance_id TEXT NOT NULL DEFAULT 'default_humanoid'"
+            ")"
+        )
+        db.execute("PRAGMA user_version=8")
+        db.commit()
+    finally:
+        db.close()
+
+    with pytest.raises(RuntimeError, match="newer than this server"):
+        World(path)

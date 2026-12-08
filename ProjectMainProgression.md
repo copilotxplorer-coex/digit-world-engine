@@ -5,7 +5,7 @@
 > **Last updated:** 2026-12-08  
 > **Primary branch:** `main`  
 > **Repository:** `copilotxplorer-coex/digit-world-engine`  
-> **Latest confirmed commit:** `db18c42` (`Expose warp proximity in player state`)
+> **Latest confirmed commit:** `5816021` (`Add main project progression document`)
 
 ---
 
@@ -148,8 +148,8 @@ Core engineering principles:
 
 | ID | Status | Work | Dependency | Scope / Constraint |
 |---|---|---|---|---|
-| MAP-007 | TODO | Read-only CLI Warp Prompt | MAP-006 | Show a nearby Warp; do not move the player |
-| MAP-008 | TODO | Read-only destination resolution | MAP-007 | Report existing destination or `Undiscovered` |
+| MAP-007 | DONE | Read-only CLI Warp Prompt | MAP-006 | Shows a nearby Warp once per radius entry; does not move the player |
+| MAP-008 | TODO | Read-only destination resolution | MAP-007 | Report existing destination or `Undiscovered`; this is the next Map task |
 | MAP-009 | TODO | Expansion quote contract | MAP-008 | Calculate Digit Soul cost without charging it |
 | MAP-010 | TODO | Expansion operation schema and state machine | MAP-009 | RECEIVED/PENDING/COMMITTED/CANCELLED/CONFLICT/REJECTED |
 | MAP-011 | TODO | Atomic Map creation, Warp creation, and Digit Soul charge | MAP-010 | Map and payment must commit together |
@@ -230,6 +230,13 @@ Core engineering principles:
 > Add each new entry at the top after tests, commit, and push succeed.
 
 ## 2026-12-08
+
+### MAP-007 — Add read-only CLI Warp Prompt
+
+- Displays the nearest enabled Warp direction, distance, and activation radius.
+- Emits once when entering a Warp radius and rearms after leaving it.
+- Does not resolve destinations, charge Digit Soul, create Maps, or start handoff.
+- CLI Warp Prompt regression tests cover formatting and transition behavior.
 
 ### `db18c42` — Expose warp proximity in player state
 
@@ -321,7 +328,7 @@ Core engineering principles:
 
 | Work ID | Owner | Work | Reserved Files / Modules | Start | Estimate | Reservation Expiry | Status | Notes |
 |---|---|---|---|---|---|---|---|---|
-| MAP-007 | Unassigned | Read-only CLI Warp Prompt | `digit_world/tui_app.py`, related tests | - | 1–2 hours | - | READY | Do not add `use_warp` in this task |
+| MAP-008 | Unassigned | Read-only destination resolution | `digit_world/core.py`, `digit_world/tui_app.py`, related tests | - | 2–4 hours | - | READY | Do not create Maps or charge Digit Soul in this task |
 
 ## Work Reservation Rules
 
@@ -416,12 +423,12 @@ Appearance Migration
 
 1. Compare the current commit with `db18c42`.
 2. Read the Active Work table in Section 5.
-3. If no developer owns the task, claim `MAP-007`.
+3. If no developer owns the task, claim `MAP-008`.
 4. Inspect the current source before creating Red Tests.
-5. `MAP-007` is read-only and limited to:
-   - Display `Warp <Direction> in range`.
-   - Display distance and activation radius.
-   - Do not resolve or create a destination Map.
+5. `MAP-008` is read-only and limited to:
+   - Resolve the adjacent world coordinate from the current Warp direction.
+   - Report an existing destination Map or `Undiscovered`.
+   - Do not create a destination Map.
    - Do not charge Digit Soul.
    - Do not start handoff.
 6. Update this document after a successful push.

@@ -193,6 +193,31 @@ def format_map_header(me):
     return 'Map: ' + str(map_id) + '\nX: ' + format(float(x), '.2f') + '    Y: ' + format(float(y), '.2f')
 
 
+def format_warp_prompt(me):
+    if not me:
+        return None
+    proximity = me.get('warp_proximity')
+    if not isinstance(proximity, dict) or not proximity.get('in_range'):
+        return None
+    warp = proximity.get('warp')
+    if not isinstance(warp, dict) or not warp.get('enabled'):
+        return None
+    direction = str(warp.get('direction', '-')).title()
+    distance = format(float(warp.get('distance', 0)), '.2f')
+    radius = format(float(warp.get('activation_radius', 0)), '.2f')
+    return 'Warp ' + direction + ' in range | distance ' + distance + ' | radius ' + radius
+
+
+def warp_prompt_transition(active_key, me):
+    prompt = format_warp_prompt(me)
+    if prompt is None:
+        return None, None
+    direction = str(me['warp_proximity']['warp']['direction']).lower()
+    if direction == active_key:
+        return None, active_key
+    return prompt, direction
+
+
 def format_map_info(me):
     if not me:
         return ['Map Info unavailable: login first']
@@ -347,6 +372,7 @@ class DigitWorldTui(App):
         self.pending_login_key = None
         self.worker_reward_value = 0
         self.session_generation = 0
+        self._active_warp_prompt = None
         self.heartbeat_stop = threading.Event()
     def compose(self) -> ComposeResult:
         with Vertical(id='root'):
@@ -495,6 +521,12 @@ class DigitWorldTui(App):
                 except Exception as exc: self.call_from_thread(self.log_line, 'Heartbeat: ' + str(exc))
     def _apply_world(self, me, look, reward=None):
         self.me_data, self.look_data = me, look
+        prompt,self._active_warp_prompt = warp_prompt_transition(
+            self._active_warp_prompt,
+            self.me_data,
+        )
+        if prompt:
+            self.log_line(prompt)
         if reward is not None:
             self.worker_reward_value = int(
                 reward.get('reward', 0)
@@ -847,6 +879,7 @@ class DigitWorldTui(App):
         self.worker_reward_value = 0
         self.me_data = None
         self.look_data = None
+        self._active_warp_prompt = None
         self.player_status_widget.update('Not logged in')
         self.map_status_widget.update(format_map_header(None))
         self.world_widget.set_world(None, None)

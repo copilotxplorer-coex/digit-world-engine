@@ -340,3 +340,106 @@ def test_schema_v8_is_rejected(tmp_path):
 
     with pytest.raises(RuntimeError, match="newer than this server"):
         World(path)
+
+
+def confirmed_player(world, name):
+    pending = world.execute(
+        "",
+        "key_register",
+        {"name": name, "ack_key_loss": True},
+    )
+    return world.execute(
+        pending["token"],
+        "key_confirm",
+        {"key": pending["login_key"], "ack_saved": True},
+    )
+
+
+def test_me_exposes_current_map_read_contract():
+    world = World(":memory:")
+    try:
+        confirmed = confirmed_player(world, "MapReadContract")
+        result = world.execute(confirmed["token"], "me", {})
+        player_map_id = world.db.execute(
+            "SELECT map_id FROM players WHERE id=?",
+            (confirmed["player_id"],),
+        ).fetchone()["map_id"]
+
+        assert result["map_id"] == player_map_id
+        assert result["map"] == {
+            "world_x": 0,
+            "world_y": 0,
+            "template_id": "starter_field_v1",
+            "asset_set_id": "starter_field_v1",
+            "width": 512,
+            "height": 512,
+            "status": "READY",
+            "spawn_enabled": True,
+            "generation_version": 1,
+            "warps": [
+                {
+                    "direction": "north",
+                    "local_x": 0.0,
+                    "local_y": 248.0,
+                    "arrival_x": 0.0,
+                    "arrival_y": 232.0,
+                    "activation_radius": 3.0,
+                    "enabled": True,
+                },
+                {
+                    "direction": "east",
+                    "local_x": 248.0,
+                    "local_y": 0.0,
+                    "arrival_x": 232.0,
+                    "arrival_y": 0.0,
+                    "activation_radius": 3.0,
+                    "enabled": True,
+                },
+                {
+                    "direction": "south",
+                    "local_x": 0.0,
+                    "local_y": -248.0,
+                    "arrival_x": 0.0,
+                    "arrival_y": -232.0,
+                    "activation_radius": 3.0,
+                    "enabled": True,
+                },
+                {
+                    "direction": "west",
+                    "local_x": -248.0,
+                    "local_y": 0.0,
+                    "arrival_x": -232.0,
+                    "arrival_y": 0.0,
+                    "activation_radius": 3.0,
+                    "enabled": True,
+                },
+            ],
+        }
+    finally:
+        world.close()
+
+
+def test_me_map_read_contract_does_not_expose_generation_seeds():
+    world = World(":memory:")
+    try:
+        confirmed = confirmed_player(world, "MapSeedPrivacy")
+        result = world.execute(confirmed["token"], "me", {})
+        assert "map_seed" not in result["map"]
+        assert "visual_seed" not in result["map"]
+    finally:
+        world.close()
+
+
+def test_me_map_warps_are_returned_in_directional_order():
+    world = World(":memory:")
+    try:
+        confirmed = confirmed_player(world, "MapWarpOrder")
+        result = world.execute(confirmed["token"], "me", {})
+        assert [warp["direction"] for warp in result["map"]["warps"]] == [
+            "north",
+            "east",
+            "south",
+            "west",
+        ]
+    finally:
+        world.close()

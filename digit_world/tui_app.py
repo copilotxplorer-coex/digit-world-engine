@@ -182,6 +182,17 @@ class SaveKeyScreen(ModalScreen):
         self.dismiss(event.button.id == 'confirm')
 
 
+def format_map_header(me):
+    if not me:
+        return 'Map: --------\nX: --    Y: --'
+    map_id = me.get('map_id') or '--------'
+    x = me.get('x')
+    y = me.get('y')
+    if x is None or y is None:
+        return 'Map: ' + str(map_id) + '\nX: --    Y: --'
+    return 'Map: ' + str(map_id) + '\nX: ' + format(float(x), '.2f') + '    Y: ' + format(float(y), '.2f')
+
+
 def format_character_status(me):
     stats = (me or {}).get('base_stats') or {}
     return (
@@ -303,7 +314,7 @@ class DigitWorldTui(App):
             with Horizontal(id='top'):
                 yield Static('Not logged in', id='player-status')
                 yield MenuLabel('MENU', id='menu-label')
-                yield Static('Map: 001\nX: -    Y: -', id='map-status')
+                yield Static(format_map_header(None), id='map-status')
             yield WorldView(id='world')
             yield Static('Arrow keys: move   Click MENU/M: functions   L: look   N: nearby   Q: logout', id='controls')
             yield RichLog(id='log', wrap=True, markup=False, max_lines=300)
@@ -456,9 +467,7 @@ class DigitWorldTui(App):
             f"Unclaimed Worker Reward: {self.worker_reward_value}"
         )
         self.map_status_widget.update(
-            f"Map: 001\n"
-            f"X: {float(me['x']):.2f}    "
-            f"Y: {float(me['y']):.2f}"
+            format_map_header(self.me_data)
         )
         self.world_widget.set_world(me, look)
     def _format_event(self, event):
@@ -797,7 +806,7 @@ class DigitWorldTui(App):
         self.me_data = None
         self.look_data = None
         self.player_status_widget.update('Not logged in')
-        self.map_status_widget.update('Map: 001\nX: -    Y: -')
+        self.map_status_widget.update(format_map_header(None))
         self.world_widget.set_world(None, None)
         self.log_line('Logged out')
         self.call_after_refresh(self.show_login)

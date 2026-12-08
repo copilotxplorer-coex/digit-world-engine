@@ -256,7 +256,35 @@ class World(ResourceMixin, EnergyMixin, CombatMixin, SocialMixin, AccountMixin):
         if action=='me':
             bag=json.loads(p['bag']); s=self.db.execute('SELECT * FROM sessions WHERE owner=?',(pid,)).fetchone()
             stats=self.db.execute('SELECT intelligence,constitution,agility,precision FROM character_stats WHERE owner=?',(pid,)).fetchone()
-            return {k:p[k] for k in ('id','name','x','y','soul','appearance_id')} | {'bag':bag,'base_stats':dict(stats),'weight':self._weight(bag),'capacity':CAPACITY,'online':bool(s['online']),'logout_at':s['logout_at'],'hp':actor['hp'],'stamina':round(actor['stamina'],2),'state':actor['state'],'equipped':actor['equipped'],'weapons':[dict(r) for r in self.db.execute('SELECT id,kind,durability,seq FROM weapons WHERE owner=? ORDER BY seq,id',(pid,))],'combat':dict(self._combat(pid)) if self._combat(pid) else None,**self._energy_status(pid),'last_combat':self._last_combat(pid)}
+            current_map=self.db.execute(
+                'SELECT world_x,world_y,template_id,asset_set_id,width,height,status,spawn_enabled,generation_version FROM maps WHERE map_id=?',
+                (p['map_id'],),
+            ).fetchone()
+            warps=self.db.execute(
+                "SELECT direction,local_x,local_y,arrival_x,arrival_y,activation_radius,enabled FROM map_warps WHERE map_id=? ORDER BY CASE direction WHEN 'north' THEN 1 WHEN 'east' THEN 2 WHEN 'south' THEN 3 WHEN 'west' THEN 4 END",
+                (p['map_id'],),
+            ).fetchall()
+            map_data={
+                'world_x':current_map['world_x'],
+                'world_y':current_map['world_y'],
+                'template_id':current_map['template_id'],
+                'asset_set_id':current_map['asset_set_id'],
+                'width':current_map['width'],
+                'height':current_map['height'],
+                'status':current_map['status'],
+                'spawn_enabled':bool(current_map['spawn_enabled']),
+                'generation_version':current_map['generation_version'],
+                'warps':[{
+                    'direction':row['direction'],
+                    'local_x':row['local_x'],
+                    'local_y':row['local_y'],
+                    'arrival_x':row['arrival_x'],
+                    'arrival_y':row['arrival_y'],
+                    'activation_radius':row['activation_radius'],
+                    'enabled':bool(row['enabled']),
+                } for row in warps],
+            }
+            return {k:p[k] for k in ('id','name','x','y','soul','appearance_id','map_id')} | {'bag':bag,'base_stats':dict(stats),'map':map_data,'weight':self._weight(bag),'capacity':CAPACITY,'online':bool(s['online']),'logout_at':s['logout_at'],'hp':actor['hp'],'stamina':round(actor['stamina'],2),'state':actor['state'],'equipped':actor['equipped'],'weapons':[dict(r) for r in self.db.execute('SELECT id,kind,durability,seq FROM weapons WHERE owner=? ORDER BY seq,id',(pid,))],'combat':dict(self._combat(pid)) if self._combat(pid) else None,**self._energy_status(pid),'last_combat':self._last_combat(pid)}
         if action in ('say','nearby','inspect'):return self._social_command(p,action,a)
         if action=='look':
             rows=self.db.execute(

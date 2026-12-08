@@ -205,7 +205,27 @@ def format_warp_prompt(me):
     direction = str(warp.get('direction', '-')).title()
     distance = format(float(warp.get('distance', 0)), '.2f')
     radius = format(float(warp.get('activation_radius', 0)), '.2f')
-    return 'Warp ' + direction + ' in range | distance ' + distance + ' | radius ' + radius
+    prompt = 'Warp ' + direction + ' in range | distance ' + distance + ' | radius ' + radius
+    destination = warp.get('destination')
+    if not isinstance(destination, dict):
+        return prompt
+    state = destination.get('state')
+    world_x = destination.get('world_x')
+    world_y = destination.get('world_y')
+    if world_x is None or world_y is None:
+        return prompt
+    if state == 'existing' and destination.get('map_id'):
+        return (
+            prompt + '\nDestination: Map ' + str(destination['map_id'])
+            + ' | World ' + str(world_x) + ',' + str(world_y)
+            + ' | ' + str(destination.get('status', '-'))
+        )
+    if state == 'undiscovered' and destination.get('map_id') is None:
+        return (
+            prompt + '\nDestination: Undiscovered | World '
+            + str(world_x) + ',' + str(world_y)
+        )
+    return prompt
 
 
 def warp_prompt_transition(active_key, me):

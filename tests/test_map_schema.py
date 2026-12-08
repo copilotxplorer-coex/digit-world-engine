@@ -459,14 +459,17 @@ def test_me_exposes_warp_proximity_read_contract():
         confirmed = confirmed_player(world, "WarpProximityNorth")
         set_player_position(world, confirmed["player_id"], 0.0, 248.0)
         result = world.execute(confirmed["token"], "me", {})
-        assert result["warp_proximity"] == {
-            "in_range": True,
-            "warp": {
-                "direction": "north",
-                "distance": 0.0,
-                "activation_radius": 3.0,
-                "enabled": True,
-            },
+        proximity = result["warp_proximity"]
+        assert proximity["in_range"] is True
+        assert proximity["warp"]["direction"] == "north"
+        assert proximity["warp"]["distance"] == 0.0
+        assert proximity["warp"]["activation_radius"] == 3.0
+        assert proximity["warp"]["enabled"] is True
+        assert proximity["warp"]["destination"] == {
+            "state": "undiscovered",
+            "world_x": 0,
+            "world_y": 1,
+            "map_id": None,
         }
     finally:
         world.close()
@@ -580,5 +583,126 @@ def test_me_warp_proximity_selects_nearest_enabled_warp():
         result = world.execute(confirmed["token"], "me", {})
         assert result["warp_proximity"]["warp"]["direction"] == "east"
         assert result["warp_proximity"]["warp"]["distance"] == 0.25
+    finally:
+        world.close()
+
+
+def insert_destination_map(world, map_id, world_x, world_y, status="READY"):
+    world.db.execute(
+        "INSERT INTO maps("
+        "map_id,world_x,world_y,template_id,map_seed,visual_seed,"
+        "generation_version,asset_set_id,width,height,status,"
+        "spawn_enabled,created_at"
+        ") VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        (
+            map_id,
+            world_x,
+            world_y,
+            "starter_field_v1",
+            "destination-map-seed-" + map_id,
+            "destination-visual-seed-" + map_id,
+            1,
+            "starter_field_v1",
+            512,
+            512,
+            status,
+            1,
+            world.clock(),
+        ),
+    )
+    world.db.commit()
+
+
+def test_me_resolves_existing_warp_destination_read_only():
+    world = World(":memory:")
+    try:
+        confirmed = confirmed_player(world, "WarpDestinationExisting")
+        insert_destination_map(world, "87654321", 0, 1)
+        set_player_position(world, confirmed["player_id"], 0.0, 248.0)
+        result = world.execute(confirmed["token"], "me", {})
+        assert result["warp_proximity"]["warp"]["destination"] == {
+            "state": "existing",
+            "world_x": 0,
+            "world_y": 1,
+            "map_id": "87654321",
+            "template_id": "starter_field_v1",
+            "asset_set_id": "starter_field_v1",
+            "status": "READY",
+        }
+        assert world.db.execute("SELECT COUNT(map_id) FROM maps").fetchone()[0] == 2
+    finally:
+        world.close()
+
+
+def test_me_reports_undiscovered_warp_destination_without_creating_map():
+    world = World(":memory:")
+    try:
+        confirmed = confirmed_player(world, "WarpDestinationUndiscovered")
+        before = world.db.execute("SELECT COUNT(map_id) FROM maps").fetchone()[0]
+        set_player_position(world, confirmed["player_id"], 248.0, 0.0)
+        result = world.execute(confirmed["token"], "me", {})
+        assert result["warp_proximity"]["warp"]["destination"] == {
+            "state": "undiscovered",
+            "world_x": 1,
+            "world_y": 0,
+            "map_id": None,
+        }
+        assert world.db.execute("SELECT COUNT(map_id) FROM maps").fetchone()[0] == before
+    finally:
+        world.close()
+
+
+@pytest.mark.parametrize(
+    "direction,position,target",
+    [
+        ("north", (0.0, 248.0), (0, 1)),
+        ("east", (248.0, 0.0), (1, 0)),
+        ("south", (0.0, -248.0), (0, -1)),
+        ("west", (-248.0, 0.0), (-1, 0)),
+    ],
+)
+def test_me_resolves_direction_to_adjacent_world_coordinate(
+    direction,
+    position,
+    target,
+):
+    world = World(":memory:")
+    try:
+        confirmed = confirmed_player(world, "WarpDirection" + direction.title())
+        set_player_position(world, confirmed["player_id"], position[0], position[1])
+        result = world.execute(confirmed["token"], "me", {})
+        warp = result["warp_proximity"]["warp"]
+        assert warp["direction"] == direction
+        assert (
+            warp["destination"]["world_x"],
+            warp["destination"]["world_y"],
+        ) == target
+    finally:
+        world.close()
+
+
+def test_me_has_no_destination_resolution_outside_warp_radius():
+    world = World(":memory:")
+    try:
+        confirmed = confirmed_player(world, "WarpDestinationOutside")
+        result = world.execute(confirmed["token"], "me", {})
+        assert result["warp_proximity"] == {
+            "in_range": False,
+            "warp": None,
+        }
+    finally:
+        world.close()
+
+
+def test_destination_resolution_does_not_expose_generation_seeds():
+    world = World(":memory:")
+    try:
+        confirmed = confirmed_player(world, "WarpDestinationPrivacy")
+        insert_destination_map(world, "76543210", 1, 0)
+        set_player_position(world, confirmed["player_id"], 248.0, 0.0)
+        result = world.execute(confirmed["token"], "me", {})
+        destination = result["warp_proximity"]["warp"]["destination"]
+        assert "map_seed" not in destination
+        assert "visual_seed" not in destination
     finally:
         world.close()

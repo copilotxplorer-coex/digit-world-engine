@@ -5,7 +5,7 @@
 > **Last updated:** 2026-12-08  
 > **Primary branch:** `main`  
 > **Repository:** `copilotxplorer-coex/digit-world-engine`  
-> **Latest confirmed commit:** `5816021` (`Add main project progression document`)
+> **Latest confirmed commit:** `5b86ec8` (`Add read-only CLI warp prompt`)
 
 ---
 
@@ -149,8 +149,8 @@ Core engineering principles:
 | ID | Status | Work | Dependency | Scope / Constraint |
 |---|---|---|---|---|
 | MAP-007 | DONE | Read-only CLI Warp Prompt | MAP-006 | Shows a nearby Warp once per radius entry; does not move the player |
-| MAP-008 | TODO | Read-only destination resolution | MAP-007 | Report existing destination or `Undiscovered`; this is the next Map task |
-| MAP-009 | TODO | Expansion quote contract | MAP-008 | Calculate Digit Soul cost without charging it |
+| MAP-008 | DONE | Read-only destination resolution | MAP-007 | Reports an existing destination Map or `Undiscovered` without changing world state |
+| MAP-009 | TODO | Expansion quote contract | MAP-008 | Calculate Digit Soul cost without charging it; this is the next Map task |
 | MAP-010 | TODO | Expansion operation schema and state machine | MAP-009 | RECEIVED/PENDING/COMMITTED/CANCELLED/CONFLICT/REJECTED |
 | MAP-011 | TODO | Atomic Map creation, Warp creation, and Digit Soul charge | MAP-010 | Map and payment must commit together |
 | MAP-012 | TODO | `use_warp` for an existing destination Map | MAP-010 | Recheck proximity and use Map handoff |
@@ -230,6 +230,14 @@ Core engineering principles:
 > Add each new entry at the top after tests, commit, and push succeed.
 
 ## 2026-12-08
+
+### MAP-008 — Add read-only Warp destination resolution
+
+- Resolves the adjacent world coordinate from the current Warp direction.
+- Reports an existing destination Map or `Undiscovered`.
+- Displays destination information in the CLI Warp Prompt.
+- Does not create Maps, charge Digit Soul, move the player, or start handoff.
+- Server and CLI destination regression tests cover all four directions and privacy.
 
 ### MAP-007 — Add read-only CLI Warp Prompt
 
@@ -328,7 +336,7 @@ Core engineering principles:
 
 | Work ID | Owner | Work | Reserved Files / Modules | Start | Estimate | Reservation Expiry | Status | Notes |
 |---|---|---|---|---|---|---|---|---|
-| MAP-008 | Unassigned | Read-only destination resolution | `digit_world/core.py`, `digit_world/tui_app.py`, related tests | - | 2–4 hours | - | READY | Do not create Maps or charge Digit Soul in this task |
+| MAP-009 | Unassigned | Expansion quote contract | `digit_world/core.py`, related tests | - | 2–4 hours | - | READY | Quote only; do not charge Digit Soul or create a Map |
 
 ## Work Reservation Rules
 
@@ -423,12 +431,12 @@ Appearance Migration
 
 1. Compare the current commit with `db18c42`.
 2. Read the Active Work table in Section 5.
-3. If no developer owns the task, claim `MAP-008`.
+3. If no developer owns the task, claim `MAP-009`.
 4. Inspect the current source before creating Red Tests.
-5. `MAP-008` is read-only and limited to:
-   - Resolve the adjacent world coordinate from the current Warp direction.
-   - Report an existing destination Map or `Undiscovered`.
-   - Do not create a destination Map.
+5. `MAP-009` is quote-only and limited to:
+   - Calculate the Digit Soul expansion cost for an undiscovered destination.
+   - Return a read-only quote with a ruleset version.
    - Do not charge Digit Soul.
+   - Do not create a destination Map.
    - Do not start handoff.
 6. Update this document after a successful push.

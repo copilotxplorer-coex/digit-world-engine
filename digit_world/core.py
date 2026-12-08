@@ -291,6 +291,31 @@ class World(ResourceMixin, EnergyMixin, CombatMixin, SocialMixin, AccountMixin):
                     proximity_candidates,
                     key=lambda candidate: candidate[0],
                 )
+                offsets={'north':(0,1),'east':(1,0),'south':(0,-1),'west':(-1,0)}
+                offset_x,offset_y=offsets[nearest_warp['direction']]
+                destination_x=current_map['world_x']+offset_x
+                destination_y=current_map['world_y']+offset_y
+                destination_row=self.db.execute(
+                    'SELECT map_id,template_id,asset_set_id,status FROM maps WHERE world_x=? AND world_y=?',
+                    (destination_x,destination_y),
+                ).fetchone()
+                if destination_row:
+                    destination={
+                        'state':'existing',
+                        'world_x':destination_x,
+                        'world_y':destination_y,
+                        'map_id':destination_row['map_id'],
+                        'template_id':destination_row['template_id'],
+                        'asset_set_id':destination_row['asset_set_id'],
+                        'status':destination_row['status'],
+                    }
+                else:
+                    destination={
+                        'state':'undiscovered',
+                        'world_x':destination_x,
+                        'world_y':destination_y,
+                        'map_id':None,
+                    }
                 warp_proximity={
                     'in_range':True,
                     'warp':{
@@ -298,6 +323,7 @@ class World(ResourceMixin, EnergyMixin, CombatMixin, SocialMixin, AccountMixin):
                         'distance':round(distance,6),
                         'activation_radius':nearest_warp['activation_radius'],
                         'enabled':True,
+                        'destination':destination,
                     },
                 }
             else:

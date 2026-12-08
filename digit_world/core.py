@@ -170,6 +170,21 @@ class World(ResourceMixin, EnergyMixin, CombatMixin, SocialMixin, AccountMixin):
     def _weight(self, bag): return sum(RECIPES.get(k, {'weight':1})['weight'] * v for k,v in bag.items())
     def _bag(self, pid, bag): self.db.execute('UPDATE players SET bag=? WHERE id=?',(json.dumps(bag),pid))
     def _distance(self, a, b): return math.hypot(a['x']-b['x'],a['y']-b['y'])
+    def _validate_move_position(self, player, x, y):
+        if not math.isfinite(x) or not math.isfinite(y):
+            raise ValueError('Runtime returned invalid move position')
+        dimensions=self.db.execute(
+            'SELECT width,height FROM maps WHERE map_id=?',
+            (player['map_id'],),
+        ).fetchone()
+        if not dimensions:
+            raise ValueError('Current Map not found')
+        half_width=dimensions['width']/2
+        half_height=dimensions['height']/2
+        if not (-half_width < x < half_width and -half_height < y < half_height):
+            raise ValueError('Movement outside Map bounds')
+        return x,y
+
     def _near(self, p, obj):
         if not obj or self._distance(p,obj)>INTERACT_RANGE: raise ValueError('Missing object or outside interaction range')
     def _cancel_craft(self, pid):
@@ -381,6 +396,7 @@ class World(ResourceMixin, EnergyMixin, CombatMixin, SocialMixin, AccountMixin):
 
                 nx = result['new_x']
                 ny = result['new_y']
+                nx,ny = self._validate_move_position(p,nx,ny)
 
                 self.db.execute(
                     'UPDATE players SET x=?,y=? WHERE id=?',
@@ -405,9 +421,10 @@ class World(ResourceMixin, EnergyMixin, CombatMixin, SocialMixin, AccountMixin):
                     'y': ny,
                 }
 
-            self.db.execute('UPDATE players SET x=x+?,y=y+? WHERE id=?',(dx,dy,pid))
+            nx,ny = self._validate_move_position(p,p['x']+dx,p['y']+dy)
+            self.db.execute('UPDATE players SET x=?,y=? WHERE id=?',(nx,ny,pid))
             self.db.execute("UPDATE actors SET move_after=?,state='moving',until_at=? WHERE owner=?",(now+.2,now+.2,pid))
-            return {'x':p['x']+dx,'y':p['y']+dy}
+            return {'x':nx,'y':ny}
         if action=='resource_inspect':
             if set(a)!={'object_id'}:
                 raise ValueError('resource_inspect requires object_id')

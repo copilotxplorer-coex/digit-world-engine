@@ -193,6 +193,45 @@ def format_map_header(me):
     return 'Map: ' + str(map_id) + '\nX: ' + format(float(x), '.2f') + '    Y: ' + format(float(y), '.2f')
 
 
+def format_map_info(me):
+    if not me:
+        return ['Map Info unavailable: login first']
+    map_data = me.get('map')
+    if not isinstance(map_data, dict):
+        return ['Map Info unavailable: current Map data is missing']
+    spawn_state = 'enabled' if map_data.get('spawn_enabled') else 'disabled'
+    lines = [
+        'Map ' + str(me.get('map_id') or '--------')
+        + ' | World: ' + str(map_data.get('world_x', '-'))
+        + ',' + str(map_data.get('world_y', '-'))
+        + ' | Template: ' + str(map_data.get('template_id', '-')),
+        'Asset Set: ' + str(map_data.get('asset_set_id', '-'))
+        + ' | Generation: ' + str(map_data.get('generation_version', '-')),
+        'Size: ' + str(map_data.get('width', '-'))
+        + 'x' + str(map_data.get('height', '-'))
+        + ' | Status: ' + str(map_data.get('status', '-'))
+        + ' | Spawn: ' + spawn_state,
+    ]
+    order = {'north': 0, 'east': 1, 'south': 2, 'west': 3}
+    warps = sorted(
+        map_data.get('warps') or [],
+        key=lambda item: order.get(str(item.get('direction', '')).lower(), 99),
+    )
+    for warp in warps:
+        direction = str(warp.get('direction', '-')).title()
+        enabled = 'enabled' if warp.get('enabled') else 'disabled'
+        lines.append(
+            'Warp ' + direction
+            + ' | activation ' + format(float(warp.get('local_x', 0)), '.2f')
+            + ',' + format(float(warp.get('local_y', 0)), '.2f')
+            + ' | arrival ' + format(float(warp.get('arrival_x', 0)), '.2f')
+            + ',' + format(float(warp.get('arrival_y', 0)), '.2f')
+            + ' | radius ' + format(float(warp.get('activation_radius', 0)), '.2f')
+            + ' | ' + enabled
+        )
+    return lines
+
+
 def format_character_status(me):
     stats = (me or {}).get('base_stats') or {}
     return (
@@ -206,7 +245,7 @@ def format_character_status(me):
 
 class MenuScreen(ModalScreen):
     CSS = "MenuScreen { align: center middle; } #menu-box { width: 52; height: 25; border: round white; background: black; padding: 1; } #menu-title { text-align: center; height: 2; } #menu-list { height: 1fr; }"
-    ITEMS = [('Status','status'),('Look','look'),('Nearby','nearby'),('Events','events'),('Inventory','inventory'),('Jobs','jobs'),('Charge 1','charge'),('Claim Worker Reward','claim_reward'),('Logout','logout'),('Quit','quit')]
+    ITEMS = [('Status','status'),('Map Info','map_info'),('Look','look'),('Nearby','nearby'),('Events','events'),('Inventory','inventory'),('Jobs','jobs'),('Charge 1','charge'),('Claim Worker Reward','claim_reward'),('Logout','logout'),('Quit','quit')]
     def compose(self) -> ComposeResult:
         with Vertical(id='menu-box'):
             yield Label('MENU', id='menu-title')
@@ -744,6 +783,9 @@ class DigitWorldTui(App):
     def _run_menu_action(self, action):
         if action == 'status':
             self.log_line(format_character_status(self.me_data))
+        elif action == 'map_info':
+            for line in format_map_info(self.me_data):
+                self.log_line(line)
         elif action in ('look', 'events'):
             self.action_refresh_world()
         elif action == 'nearby':

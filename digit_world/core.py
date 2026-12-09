@@ -622,6 +622,81 @@ class World(ResourceMixin, EnergyMixin, CombatMixin, SocialMixin, AccountMixin):
             self.db.execute('UPDATE sessions SET logout_requested=0,logout_at=NULL,last_seen=? WHERE owner=?',(now,pid)); return {'logout_cancelled':True}
         if s['logout_requested']: raise ValueError('Logout pending; use resume to cancel')
         combat=self._combat(pid)
+        if action=='commit_warp_handoff':
+            if set(a)!={'operation_id'}:
+                raise ValueError('commit_warp_handoff requires operation_id')
+            operation_id=a['operation_id']
+            if (
+                not isinstance(operation_id,str)
+                or not 1<=len(operation_id)<=128
+            ):
+                raise ValueError('Invalid Warp operation ID')
+            metadata_key='handoff:'+operation_id
+            row=self.db.execute(
+                'SELECT value FROM metadata WHERE key=?',
+                (metadata_key,),
+            ).fetchone()
+            if not row:
+                raise ValueError('Prepared handoff not found')
+            contract=json.loads(row['value'])
+            if contract.get('status')=='COMMITTED':
+                return contract
+            if contract.get('status')!='PREPARED':
+                raise ValueError('Prepared handoff not found')
+            if p['map_id']!=contract.get('source_map_id'):
+                raise ValueError('Handoff source Map mismatch')
+            if combat:
+                raise ValueError('Handoff is disabled during Combat')
+            if actor['resolved']:
+                raise ValueError('Handoff is disabled during post-defeat resolution')
+            destination=self.db.execute(
+                'SELECT status FROM maps WHERE map_id=?',
+                (contract.get('destination_map_id'),),
+            ).fetchone()
+            if not destination or destination['status']!='READY':
+                raise ValueError('Destination Map is not READY')
+            arrival_x=contract.get('arrival_x')
+            arrival_y=contract.get('arrival_y')
+            if (
+                not isinstance(arrival_x,(int,float))
+                or not isinstance(arrival_y,(int,float))
+                or not math.isfinite(arrival_x)
+                or not math.isfinite(arrival_y)
+            ):
+                raise ValueError('Invalid handoff arrival position')
+            committed={
+                'operation_id':operation_id,
+                'status':'COMMITTED',
+                'source_map_id':contract['source_map_id'],
+                'destination_map_id':contract['destination_map_id'],
+                'direction':contract['direction'],
+                'arrival_x':float(arrival_x),
+                'arrival_y':float(arrival_y),
+            }
+            self.db.execute(
+                'UPDATE players SET map_id=?,x=?,y=? WHERE id=? AND map_id=?',
+                (
+                    contract['destination_map_id'],arrival_x,arrival_y,
+                    pid,contract['source_map_id'],
+                ),
+            )
+            if self.db.execute('SELECT changes()').fetchone()[0]!=1:
+                raise ValueError('Handoff source Map mismatch')
+            self.db.execute(
+                "UPDATE actors SET state='idle',until_at=0,move_after=0 WHERE owner=?",
+                (pid,),
+            )
+            try:
+                self.db.execute(
+                    'UPDATE metadata SET value=? WHERE key=?',
+                    (
+                        json.dumps(committed,sort_keys=True,separators=(',',':')),
+                        metadata_key,
+                    ),
+                )
+            except sqlite3.IntegrityError as exc:
+                raise RuntimeError(str(exc)) from exc
+            return committed
         if action=='use_warp':
             if set(a)!={'operation_id','direction'}:
                 raise ValueError('use_warp requires operation_id and direction')

@@ -5,7 +5,7 @@
 > **Last updated:** 2026-12-08  
 > **Primary branch:** `main`  
 > **Repository:** `copilotxplorer-coex/digit-world-engine`  
-> **Latest confirmed commit:** `98ae7b4` (`Add atomic map expansion commit`)
+> **Latest confirmed commit:** `937c10d` (`Add existing destination warp preparation`)
 
 ---
 
@@ -154,8 +154,8 @@ Core engineering principles:
 | MAP-010 | DONE | Expansion operation schema and state machine | MAP-009 | Persistent idempotent operations with validated lifecycle transitions and conflict detection |
 | MAP-011 | DONE | Atomic Map creation, Warp creation, and Digit Soul charge | MAP-010 | Map, four Warps, payment, and operation commit atomically with rollback protection |
 | MAP-012 | DONE | `use_warp` for an existing destination Map | MAP-011 | Prepares an idempotent existing-destination handoff contract after authoritative revalidation |
-| MAP-013 | TODO | Map handoff integration | MAP-012 | No overlapping authority; retry the same operation; this is the next Map task |
-| MAP-014 | TODO | Warp exit-to-rearm debounce | MAP-012 | Player must leave the radius before reuse |
+| MAP-013 | DONE | Map handoff integration | MAP-012 | Commits destination ownership and arrival coordinates exactly once with atomic rollback |
+| MAP-014 | TODO | Warp exit-to-rearm debounce | MAP-013 | Player must leave the radius before reuse; this is the next Map task |
 | MAP-015 | TODO | New-player spawn within 10 Maps of an Active Map | MAP-011 | Existing eligible Maps only |
 | MAP-016 | TODO | Map dormancy and activation contract | MAP-013 | One Node may serve multiple Maps |
 
@@ -230,6 +230,16 @@ Core engineering principles:
 > Add each new entry at the top after tests, commit, and push succeed.
 
 ## 2026-12-08
+
+### MAP-013 — Integrate atomic Map handoff commit
+
+- Adds `commit_warp_handoff` for an existing `PREPARED` handoff contract.
+- Revalidates source ownership, Combat state, post-defeat state, destination readiness, and finite arrival coordinates.
+- Commits player Map ownership and arrival coordinates exactly once.
+- Resets the actor to idle and clears movement cooldown on successful arrival.
+- Returns the original committed result on retry without moving the player again.
+- Relies on the existing gameplay transaction so player, actor, and metadata changes roll back together on failure.
+- Does not combine undiscovered-destination expansion with handoff.
 
 ### MAP-012 — Add explicit Warp use for an existing destination
 
@@ -371,7 +381,7 @@ Core engineering principles:
 
 | Work ID | Owner | Work | Reserved Files / Modules | Start | Estimate | Reservation Expiry | Status | Notes |
 |---|---|---|---|---|---|---|---|---|
-| MAP-013 | Unassigned | Map handoff integration | `digit_world/core.py`, authority and transfer contracts, related tests | - | 4 hours | - | READY | Commit ownership once; do not combine undiscovered expansion with handoff |
+| MAP-014 | Unassigned | Warp exit-to-rearm debounce | `digit_world/core.py`, Warp state contracts, related tests | - | 2–4 hours | - | READY | Require radius exit before reuse; do not alter handoff ownership semantics |
 
 ## Work Reservation Rules
 
@@ -466,12 +476,12 @@ Appearance Migration
 
 1. Compare the current commit with `db18c42`.
 2. Read the Active Work table in Section 5.
-3. If no developer owns the task, claim `MAP-013`.
+3. If no developer owns the task, claim `MAP-014`.
 4. Inspect the current source before creating Red Tests.
-5. `MAP-013` is Map handoff integration and limited to:
-   - Consume an existing `PREPARED` handoff contract.
-   - Freeze source-side gameplay before changing player ownership.
-   - Commit destination Map ownership and arrival coordinates exactly once.
-   - Return the same committed result when the same handoff operation is retried.
-   - Do not combine undiscovered-destination expansion with handoff.
+5. `MAP-014` is Warp rearm and debounce only and limited to:
+   - Mark a committed Warp as disarmed on arrival.
+   - Rearm Warp use only after the player leaves the activation radius.
+   - Reject immediate bounce-back while the Warp remains disarmed.
+   - Preserve committed handoff idempotency and existing ownership semantics.
+   - Do not combine new Map expansion with this task.
 6. Update this document after a successful push.

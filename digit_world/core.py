@@ -258,6 +258,107 @@ class World(ResourceMixin, EnergyMixin, CombatMixin, SocialMixin, AccountMixin):
         ).fetchone()
         return self._map_expansion_operation_dict(updated)
 
+    def _commit_map_expansion_operation(self, operation_id):
+        operation=self.db.execute(
+            'SELECT operation_id,owner,source_map_id,direction,target_world_x,target_world_y,quoted_cost,ruleset_version,request_fingerprint,status,resulting_map_id,created_at,updated_at FROM map_expansion_operations WHERE operation_id=?',
+            (operation_id,),
+        ).fetchone()
+        if not operation:
+            raise ValueError('Expansion operation not found')
+        if operation['status']=='COMMITTED':
+            return self._map_expansion_operation_dict(operation)
+        if operation['status']!='PENDING':
+            raise ValueError('Expansion operation must be PENDING')
+        if operation['quoted_cost']!=100:
+            raise ValueError('Expansion quote mismatch')
+        if operation['ruleset_version']!='map_expansion_v1':
+            raise ValueError('Expansion ruleset mismatch')
+        player=self._p(operation['owner'])
+        if not player:
+            raise ValueError('Expansion owner not found')
+        if player['map_id']!=operation['source_map_id']:
+            raise ValueError('Expansion source Map mismatch')
+        source=self.db.execute(
+            'SELECT world_x,world_y FROM maps WHERE map_id=?',
+            (operation['source_map_id'],),
+        ).fetchone()
+        if not source:
+            raise ValueError('Expansion source Map not found')
+        offsets={'north':(0,1),'east':(1,0),'south':(0,-1),'west':(-1,0)}
+        offset_x,offset_y=offsets[operation['direction']]
+        expected_x=source['world_x']+offset_x
+        expected_y=source['world_y']+offset_y
+        if (
+            operation['target_world_x']!=expected_x
+            or operation['target_world_y']!=expected_y
+        ):
+            raise ValueError('Expansion target mismatch')
+        if self.db.execute(
+            'SELECT 1 FROM maps WHERE world_x=? AND world_y=?',
+            (expected_x,expected_y),
+        ).fetchone():
+            raise ValueError('Destination Map already exists')
+        if player['soul']<operation['quoted_cost']:
+            raise ValueError('Insufficient Digit Soul')
+        while True:
+            map_id=str(secrets.randbelow(90000000)+10000000)
+            if not self.db.execute(
+                'SELECT 1 FROM maps WHERE map_id=?',
+                (map_id,),
+            ).fetchone():
+                break
+        self.db.execute('SAVEPOINT map_expansion_commit')
+        try:
+            now=self.clock()
+            self.db.execute(
+                'INSERT INTO maps(map_id,world_x,world_y,template_id,map_seed,visual_seed,generation_version,asset_set_id,width,height,status,spawn_enabled,created_by,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+                (
+                    map_id,expected_x,expected_y,'starter_field_v1',
+                    secrets.token_hex(16),secrets.token_hex(16),1,
+                    'starter_field_v1',512,512,'READY',1,
+                    operation['owner'],now,
+                ),
+            )
+            warps=(
+                ('north',0.0,248.0,0.0,232.0),
+                ('east',248.0,0.0,232.0,0.0),
+                ('south',0.0,-248.0,0.0,-232.0),
+                ('west',-248.0,0.0,-232.0,0.0),
+            )
+            for direction,local_x,local_y,arrival_x,arrival_y in warps:
+                self.db.execute(
+                    'INSERT INTO map_warps(map_id,direction,local_x,local_y,arrival_x,arrival_y,activation_radius,enabled) VALUES(?,?,?,?,?,?,?,?)',
+                    (
+                        map_id,direction,local_x,local_y,
+                        arrival_x,arrival_y,3.0,1,
+                    ),
+                )
+            charged=self.db.execute(
+                'UPDATE players SET soul=soul-? WHERE id=? AND soul>=?',
+                (
+                    operation['quoted_cost'],operation['owner'],
+                    operation['quoted_cost'],
+                ),
+            )
+            if charged.rowcount!=1:
+                raise ValueError('Insufficient Digit Soul')
+            committed=self.db.execute(
+                "UPDATE map_expansion_operations SET status='COMMITTED',resulting_map_id=?,updated_at=? WHERE operation_id=? AND status='PENDING'",
+                (map_id,now,operation_id),
+            )
+            if committed.rowcount!=1:
+                raise ValueError('Expansion operation changed before commit')
+            self.db.execute('RELEASE SAVEPOINT map_expansion_commit')
+        except Exception:
+            self.db.execute('ROLLBACK TO SAVEPOINT map_expansion_commit')
+            self.db.execute('RELEASE SAVEPOINT map_expansion_commit')
+            raise
+        result=self.db.execute(
+            'SELECT operation_id,owner,source_map_id,direction,target_world_x,target_world_y,quoted_cost,ruleset_version,request_fingerprint,status,resulting_map_id,created_at,updated_at FROM map_expansion_operations WHERE operation_id=?',
+            (operation_id,),
+        ).fetchone()
+        return self._map_expansion_operation_dict(result)
+
     def _ensure_initial_map(self):
         existing=self.db.execute('SELECT map_id FROM maps WHERE world_x=0 AND world_y=0').fetchone()
         if existing:return existing['map_id']

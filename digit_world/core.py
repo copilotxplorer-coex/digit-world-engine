@@ -622,6 +622,71 @@ class World(ResourceMixin, EnergyMixin, CombatMixin, SocialMixin, AccountMixin):
             self.db.execute('UPDATE sessions SET logout_requested=0,logout_at=NULL,last_seen=? WHERE owner=?',(now,pid)); return {'logout_cancelled':True}
         if s['logout_requested']: raise ValueError('Logout pending; use resume to cancel')
         combat=self._combat(pid)
+        if action=='use_warp':
+            if set(a)!={'operation_id','direction'}:
+                raise ValueError('use_warp requires operation_id and direction')
+            operation_id=a['operation_id']
+            direction=a['direction']
+            if (
+                not isinstance(operation_id,str)
+                or not 1<=len(operation_id)<=128
+            ):
+                raise ValueError('Invalid Warp operation ID')
+            if direction not in ('north','east','south','west'):
+                raise ValueError('Invalid Warp direction')
+            if combat:
+                raise ValueError('Warp is disabled during Combat')
+            if actor['resolved']:
+                raise ValueError('Warp is disabled during post-defeat resolution')
+            warp=self.db.execute(
+                'SELECT direction,local_x,local_y,arrival_x,arrival_y,activation_radius,enabled FROM map_warps WHERE map_id=? AND direction=?',
+                (p['map_id'],direction),
+            ).fetchone()
+            if not warp or not warp['enabled']:
+                raise ValueError('Warp is unavailable')
+            distance=math.hypot(p['x']-warp['local_x'],p['y']-warp['local_y'])
+            if distance>warp['activation_radius']:
+                active=self.db.execute(
+                    'SELECT direction,local_x,local_y,activation_radius FROM map_warps WHERE map_id=? AND enabled=1',
+                    (p['map_id'],),
+                ).fetchall()
+                if any(
+                    math.hypot(p['x']-row['local_x'],p['y']-row['local_y'])
+                    <=row['activation_radius']
+                    for row in active
+                ):
+                    raise ValueError('Requested Warp is not in range')
+                raise ValueError('Warp is outside activation radius')
+            source=self.db.execute(
+                'SELECT world_x,world_y FROM maps WHERE map_id=?',
+                (p['map_id'],),
+            ).fetchone()
+            if not source:
+                raise ValueError('Current Map not found')
+            offsets={'north':(0,1),'east':(1,0),'south':(0,-1),'west':(-1,0)}
+            offset_x,offset_y=offsets[direction]
+            destination=self.db.execute(
+                'SELECT map_id,status FROM maps WHERE world_x=? AND world_y=?',
+                (source['world_x']+offset_x,source['world_y']+offset_y),
+            ).fetchone()
+            if not destination:
+                raise ValueError('Destination Map is undiscovered')
+            if destination['status']!='READY':
+                raise ValueError('Destination Map is not READY')
+            result={
+                'operation_id':operation_id,
+                'status':'PREPARED',
+                'source_map_id':p['map_id'],
+                'destination_map_id':destination['map_id'],
+                'direction':direction,
+                'arrival_x':warp['arrival_x'],
+                'arrival_y':warp['arrival_y'],
+            }
+            self.db.execute(
+                'INSERT INTO metadata(key,value) VALUES(?,?)',
+                ('handoff:'+operation_id,json.dumps(result,sort_keys=True,separators=(',',':'))),
+            )
+            return result
         if action in ('charge','aid','autocharge'): return self._energy_command(p,action,a)
         if self._vital(pid)['form']=='fireball' and action not in ('jobs','claim','cancel','node_job','node_submit'):
             raise ValueError('Fireball cannot move, fight, work or pick up items; use charge or receive aid')

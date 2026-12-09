@@ -5,7 +5,7 @@
 > **Last updated:** 2026-12-08  
 > **Primary branch:** `main`  
 > **Repository:** `copilotxplorer-coex/digit-world-engine`  
-> **Latest confirmed commit:** `b5ac671` (`Add map expansion operation state machine`)
+> **Latest confirmed commit:** `98ae7b4` (`Add atomic map expansion commit`)
 
 ---
 
@@ -153,8 +153,8 @@ Core engineering principles:
 | MAP-009 | DONE | Expansion quote contract | MAP-008 | Returns a deterministic read-only Digit Soul quote without charging it |
 | MAP-010 | DONE | Expansion operation schema and state machine | MAP-009 | Persistent idempotent operations with validated lifecycle transitions and conflict detection |
 | MAP-011 | DONE | Atomic Map creation, Warp creation, and Digit Soul charge | MAP-010 | Map, four Warps, payment, and operation commit atomically with rollback protection |
-| MAP-012 | TODO | `use_warp` for an existing destination Map | MAP-011 | Recheck proximity and prepare Map handoff; this is the next Map task |
-| MAP-013 | TODO | Map handoff integration | MAP-012 | No overlapping authority; retry the same operation |
+| MAP-012 | DONE | `use_warp` for an existing destination Map | MAP-011 | Prepares an idempotent existing-destination handoff contract after authoritative revalidation |
+| MAP-013 | TODO | Map handoff integration | MAP-012 | No overlapping authority; retry the same operation; this is the next Map task |
 | MAP-014 | TODO | Warp exit-to-rearm debounce | MAP-012 | Player must leave the radius before reuse |
 | MAP-015 | TODO | New-player spawn within 10 Maps of an Active Map | MAP-011 | Existing eligible Maps only |
 | MAP-016 | TODO | Map dormancy and activation contract | MAP-013 | One Node may serve multiple Maps |
@@ -230,6 +230,15 @@ Core engineering principles:
 > Add each new entry at the top after tests, commit, and push succeed.
 
 ## 2026-12-08
+
+### MAP-012 — Add explicit Warp use for an existing destination
+
+- Adds the `use_warp` action with operation ID and direction inputs.
+- Revalidates Combat state, post-defeat state, Warp availability, authoritative proximity, source Map, and destination readiness.
+- Rejects undiscovered destinations without creating a Map or charging Digit Soul.
+- Stores an idempotent `PREPARED` handoff contract in metadata.
+- Returns the original result for an identical request retry and rejects a reused request ID with different data.
+- Does not change the player Map or coordinates and does not open destination gameplay.
 
 ### MAP-011 — Add atomic Map expansion commit
 
@@ -362,7 +371,7 @@ Core engineering principles:
 
 | Work ID | Owner | Work | Reserved Files / Modules | Start | Estimate | Reservation Expiry | Status | Notes |
 |---|---|---|---|---|---|---|---|---|
-| MAP-012 | Unassigned | `use_warp` for an existing destination Map | `digit_world/core.py`, Map handoff contracts, related tests | - | 4 hours | - | READY | Revalidate proximity; do not combine first handoff implementation with new Map expansion |
+| MAP-013 | Unassigned | Map handoff integration | `digit_world/core.py`, authority and transfer contracts, related tests | - | 4 hours | - | READY | Commit ownership once; do not combine undiscovered expansion with handoff |
 
 ## Work Reservation Rules
 
@@ -457,12 +466,12 @@ Appearance Migration
 
 1. Compare the current commit with `db18c42`.
 2. Read the Active Work table in Section 5.
-3. If no developer owns the task, claim `MAP-012`.
+3. If no developer owns the task, claim `MAP-013`.
 4. Inspect the current source before creating Red Tests.
-5. `MAP-012` is existing-destination Warp use and limited to:
-   - Accept an explicit player Warp request only while authoritative proximity is valid.
-   - Revalidate the source Map, Warp direction, destination Map, combat restrictions, and operation identity.
-   - Prepare the handoff contract without opening a new Map or charging Digit Soul.
-   - Preserve idempotency when the same Warp request is retried.
-   - Do not combine undiscovered-destination expansion with this task.
+5. `MAP-013` is Map handoff integration and limited to:
+   - Consume an existing `PREPARED` handoff contract.
+   - Freeze source-side gameplay before changing player ownership.
+   - Commit destination Map ownership and arrival coordinates exactly once.
+   - Return the same committed result when the same handoff operation is retried.
+   - Do not combine undiscovered-destination expansion with handoff.
 6. Update this document after a successful push.

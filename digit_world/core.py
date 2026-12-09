@@ -375,6 +375,111 @@ class World(ResourceMixin, EnergyMixin, CombatMixin, SocialMixin, AccountMixin):
             self.db.execute('INSERT INTO map_warps(map_id,direction,local_x,local_y,arrival_x,arrival_y,activation_radius,enabled) VALUES(?,?,?,?,?,?,?,?)',(map_id,direction,local_x,local_y,arrival_x,arrival_y,3.0,1))
         return map_id
 
+    def _generate_map_candidate(
+        self,
+        map_seed,
+        template_id,
+        generation_version,
+        width,
+        height,
+    ):
+        if template_id!='starter_field_v1':
+            raise ValueError('Unsupported Map template')
+        if generation_version!=1:
+            raise ValueError('Unsupported generation version')
+        if width!=512 or height!=512:
+            raise ValueError('Unsupported Map dimensions')
+        if not isinstance(map_seed,str) or not map_seed:
+            raise ValueError('Invalid Map seed')
+        warp_points=[
+            {'direction':'north','x':0.0,'y':248.0,'radius':3.0},
+            {'direction':'east','x':248.0,'y':0.0,'radius':3.0},
+            {'direction':'south','x':0.0,'y':-248.0,'radius':3.0},
+            {'direction':'west','x':-248.0,'y':0.0,'radius':3.0},
+        ]
+        arrival_points=[
+            {'direction':'north','x':0.0,'y':232.0,'radius':3.0},
+            {'direction':'east','x':232.0,'y':0.0,'radius':3.0},
+            {'direction':'south','x':0.0,'y':-232.0,'radius':3.0},
+            {'direction':'west','x':-232.0,'y':0.0,'radius':3.0},
+        ]
+        routes=[
+            {'direction':'north','axis':'y','start':16.0,'end':248.0,'half_width':6.0},
+            {'direction':'east','axis':'x','start':16.0,'end':248.0,'half_width':6.0},
+            {'direction':'south','axis':'y','start':-16.0,'end':-248.0,'half_width':6.0},
+            {'direction':'west','axis':'x','start':-16.0,'end':-248.0,'half_width':6.0},
+        ]
+        def route_distance(x,y,route):
+            if route['axis']=='x':
+                low=min(route['start'],route['end'])
+                high=max(route['start'],route['end'])
+                nearest=min(max(x,low),high)
+                return math.hypot(x-nearest,y)
+            low=min(route['start'],route['end'])
+            high=max(route['start'],route['end'])
+            nearest=min(max(y,low),high)
+            return math.hypot(x,y-nearest)
+        def safe_position(x,y):
+            if not -256<x<256 or not -256<y<256:
+                return False
+            if math.hypot(x,y)<=16.0:
+                return False
+            for point in warp_points+arrival_points:
+                if math.hypot(x-point['x'],y-point['y'])<=point['radius']+2.0:
+                    return False
+            for route in routes:
+                if route_distance(x,y,route)<=route['half_width']+2.0:
+                    return False
+            return True
+        resource_specs=(
+            ('stone',1,2,4.0,90.0),
+            ('wood',1,2,3.0,60.0),
+            ('fiber',1,3,2.0,45.0),
+        )
+        resources=[]
+        used=set()
+        index=0
+        attempt=0
+        while index<12:
+            digest=hashlib.sha256(
+                (map_seed+'|'+template_id+'|1|'+str(attempt)).encode('utf-8')
+            ).digest()
+            x=float(int.from_bytes(digest[0:4],'big')%481-240)
+            y=float(int.from_bytes(digest[4:8],'big')%481-240)
+            attempt+=1
+            if (x,y) in used or not safe_position(x,y):
+                continue
+            item,yield_min,yield_max,harvest_seconds,respawn_seconds=resource_specs[
+                digest[8]%len(resource_specs)
+            ]
+            resources.append({
+                'candidate_id':'resource-'+str(index).zfill(2),
+                'item':item,
+                'x':x,
+                'y':y,
+                'yield_min':yield_min,
+                'yield_max':yield_max,
+                'harvest_seconds':harvest_seconds,
+                'respawn_seconds':respawn_seconds,
+            })
+            used.add((x,y))
+            index+=1
+        return {
+            'generator_id':'starter_field_generator_v1',
+            'layout_version':1,
+            'template_id':template_id,
+            'generation_version':generation_version,
+            'width':width,
+            'height':height,
+            'reserved':{
+                'warp_points':warp_points,
+                'arrival_points':arrival_points,
+                'spawn_zone':{'x':0.0,'y':0.0,'radius':16.0},
+                'primary_routes':routes,
+            },
+            'resources':resources,
+        }
+
     def _transition_map_lifecycle(self, map_id, target_status, authority='central'):
         if authority!='central':
             raise ValueError('Central authority required')

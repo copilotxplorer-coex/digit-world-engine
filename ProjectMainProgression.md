@@ -5,7 +5,7 @@
 > **Last updated:** 2026-12-08  
 > **Primary branch:** `main`  
 > **Repository:** `copilotxplorer-coex/digit-world-engine`  
-> **Latest confirmed commit:** `cb13d23` (`Add deterministic new player map selection`)
+> **Latest confirmed commit:** `6010ef9` (`Add authoritative map lifecycle contract`)
 
 ---
 
@@ -163,8 +163,8 @@ Core engineering principles:
 
 | ID | Status | Work | Dependency | Scope / Constraint |
 |---|---|---|---|---|
-| CONTENT-001 | TODO | Deterministic Map generator v1 | MAP-016 | Seed, template, and generation version; this is the next main task |
-| CONTENT-002 | TODO | Per-Map resource layout | CONTENT-001 | Reserve Warp, arrival, spawn, and main routes |
+| CONTENT-001 | DONE | Deterministic Map generator v1 | MAP-016 | Produces reproducible read-only candidates with reserved safety areas |
+| CONTENT-002 | TODO | Per-Map resource layout | CONTENT-001 | Commit generated resources while preserving reserved safety areas; this is the next main task |
 | CONTENT-003 | TODO | Semantic asset-manifest contract | CONTENT-001 | Asset set, lighting, terrain, and ambient profiles |
 | CONTENT-004 | TODO | Decorative vs gameplay asset separation | CONTENT-003 | Decorative assets do not enter gameplay SQL |
 | CITY-001 | TODO | 32 × 32 spatial cells | MAP-011 | 16 × 16 cells per Map |
@@ -230,6 +230,15 @@ Core engineering principles:
 > Add each new entry at the top after tests, commit, and push succeed.
 
 ## 2026-12-08
+
+### CONTENT-001 — Add deterministic Map generator v1
+
+- Adds a pure `starter_field_generator_v1` candidate generator for 512 by 512 Maps.
+- Produces byte-stable layouts from Map seed, template ID, and generation version.
+- Generates 12 deterministic stone, wood, or fiber resource candidates.
+- Reserves Warp activation points, arrival points, the central spawn zone, and four primary routes.
+- Rejects unsupported templates, generation versions, and dimensions.
+- Does not write Maps, Warps, resource nodes, or players; SQL remains unchanged until a later commit step.
 
 ### MAP-016 — Add authoritative Map lifecycle transitions
 
@@ -409,7 +418,7 @@ Core engineering principles:
 
 | Work ID | Owner | Work | Reserved Files / Modules | Start | Estimate | Reservation Expiry | Status | Notes |
 |---|---|---|---|---|---|---|---|---|
-| CONTENT-001 | Unassigned | Deterministic Map generator v1 | `digit_world/core.py`, generator contracts, related tests | - | 4 hours | - | READY | Generate deterministic content only; SQL remains authoritative after commit |
+| CONTENT-002 | Unassigned | Per-Map resource layout | `digit_world/core.py`, `digit_world/resources.py`, commit and rollback tests | - | 4 hours | - | READY | Commit candidate resources atomically; SQL becomes authoritative |
 
 ## Work Reservation Rules
 
@@ -504,12 +513,12 @@ Appearance Migration
 
 1. Compare the current commit with `db18c42`.
 2. Read the Active Work table in Section 5.
-3. If no developer owns the task, claim `CONTENT-001`.
+3. If no developer owns the task, claim `CONTENT-002`.
 4. Inspect the current source before creating Red Tests.
-5. `CONTENT-001` is deterministic Map generation and limited to:
-   - Derive deterministic content from Map seed, template ID, and generation version.
-   - Reserve Warp, arrival, spawn, and primary-route safety areas.
-   - Produce a reproducible candidate layout before SQL commit.
-   - Keep committed SQL content authoritative after generation.
+5. `CONTENT-002` is resource-layout commit and limited to:
+   - Consume a deterministic candidate generated from the committed Map metadata.
+   - Insert resource nodes atomically and preserve Warp, arrival, spawn, and primary-route safety areas.
+   - Make SQL resource rows authoritative after commit and return the same result on retry.
+   - Roll back all resource inserts when any candidate fails validation or persistence.
    - Do not combine city zoning, Node failover, or client presentation in this task.
 6. Update this document after a successful push.

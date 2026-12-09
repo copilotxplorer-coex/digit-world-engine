@@ -375,6 +375,88 @@ class World(ResourceMixin, EnergyMixin, CombatMixin, SocialMixin, AccountMixin):
             self.db.execute('INSERT INTO map_warps(map_id,direction,local_x,local_y,arrival_x,arrival_y,activation_radius,enabled) VALUES(?,?,?,?,?,?,?,?)',(map_id,direction,local_x,local_y,arrival_x,arrival_y,3.0,1))
         return map_id
 
+    def _commit_map_resource_layout(self, map_id):
+        map_row=self.db.execute(
+            'SELECT map_seed,template_id,generation_version,width,height FROM maps WHERE map_id=?',
+            (map_id,),
+        ).fetchone()
+        if not map_row:
+            raise ValueError('Map not found')
+        candidate=self._generate_map_candidate(
+            map_seed=map_row['map_seed'],
+            template_id=map_row['template_id'],
+            generation_version=map_row['generation_version'],
+            width=map_row['width'],
+            height=map_row['height'],
+        )
+        expected=[]
+        for item in candidate['resources']:
+            resource_id=map_id+':'+item['candidate_id']
+            expected.append({
+                'id':resource_id,
+                'name':item['item'].title()+' '+item['candidate_id'],
+                'item':item['item'],
+                'x':item['x'],
+                'y':item['y'],
+                'yield_min':item['yield_min'],
+                'yield_max':item['yield_max'],
+                'harvest_seconds':item['harvest_seconds'],
+                'respawn_seconds':item['respawn_seconds'],
+                'map_id':map_id,
+            })
+        existing=self.db.execute(
+            'SELECT id,name,item,x,y,yield_min,yield_max,harvest_seconds,respawn_seconds,map_id FROM resource_nodes WHERE map_id=? ORDER BY id',
+            (map_id,),
+        ).fetchall()
+        expected_by_id={item['id']:item for item in expected}
+        if existing:
+            existing_ids={row['id'] for row in existing}
+            expected_ids=set(expected_by_id)
+            if not existing_ids.issubset(expected_ids):
+                raise ValueError('Map already has a different resource layout')
+            for row in existing:
+                expected_row=expected_by_id[row['id']]
+                for field in (
+                    'name','item','x','y','yield_min','yield_max',
+                    'harvest_seconds','respawn_seconds','map_id',
+                ):
+                    if row[field]!=expected_row[field]:
+                        raise ValueError('Resource layout conflict')
+            if existing_ids!=expected_ids:
+                raise ValueError('Map already has a different resource layout')
+            return {
+                'map_id':map_id,
+                'status':'COMMITTED',
+                'resource_count':len(expected),
+                'resource_ids':sorted(expected_ids),
+                'generator_id':candidate['generator_id'],
+                'layout_version':candidate['layout_version'],
+            }
+        self.db.execute('SAVEPOINT map_resource_layout')
+        try:
+            for item in expected:
+                self.db.execute(
+                    'INSERT INTO resource_nodes(id,name,item,x,y,yield_min,yield_max,harvest_seconds,respawn_seconds,map_id) VALUES(?,?,?,?,?,?,?,?,?,?)',
+                    (
+                        item['id'],item['name'],item['item'],item['x'],item['y'],
+                        item['yield_min'],item['yield_max'],item['harvest_seconds'],
+                        item['respawn_seconds'],item['map_id'],
+                    ),
+                )
+            self.db.execute('RELEASE SAVEPOINT map_resource_layout')
+        except Exception:
+            self.db.execute('ROLLBACK TO SAVEPOINT map_resource_layout')
+            self.db.execute('RELEASE SAVEPOINT map_resource_layout')
+            raise
+        return {
+            'map_id':map_id,
+            'status':'COMMITTED',
+            'resource_count':len(expected),
+            'resource_ids':sorted(item['id'] for item in expected),
+            'generator_id':candidate['generator_id'],
+            'layout_version':candidate['layout_version'],
+        }
+
     def _generate_map_candidate(
         self,
         map_seed,

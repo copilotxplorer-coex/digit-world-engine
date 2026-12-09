@@ -5,7 +5,7 @@
 > **Last updated:** 2026-12-08  
 > **Primary branch:** `main`  
 > **Repository:** `copilotxplorer-coex/digit-world-engine`  
-> **Latest confirmed commit:** `6010ef9` (`Add authoritative map lifecycle contract`)
+> **Latest confirmed commit:** `7706f67` (`Add deterministic map generator`)
 
 ---
 
@@ -164,8 +164,8 @@ Core engineering principles:
 | ID | Status | Work | Dependency | Scope / Constraint |
 |---|---|---|---|---|
 | CONTENT-001 | DONE | Deterministic Map generator v1 | MAP-016 | Produces reproducible read-only candidates with reserved safety areas |
-| CONTENT-002 | TODO | Per-Map resource layout | CONTENT-001 | Commit generated resources while preserving reserved safety areas; this is the next main task |
-| CONTENT-003 | TODO | Semantic asset-manifest contract | CONTENT-001 | Asset set, lighting, terrain, and ambient profiles |
+| CONTENT-002 | DONE | Per-Map resource layout | CONTENT-001 | Commits deterministic resource nodes atomically while preserving SQL runtime state on retry |
+| CONTENT-003 | TODO | Semantic asset-manifest contract | CONTENT-002 | Asset set, lighting, terrain, and ambient profiles; this is the next main task |
 | CONTENT-004 | TODO | Decorative vs gameplay asset separation | CONTENT-003 | Decorative assets do not enter gameplay SQL |
 | CITY-001 | TODO | 32 × 32 spatial cells | MAP-011 | 16 × 16 cells per Map |
 | CITY-002 | TODO | Build zoning masks | CITY-001 | BUILDABLE/ROAD/WARP/ARRIVAL/SPAWN/LANDMARK |
@@ -230,6 +230,15 @@ Core engineering principles:
 > Add each new entry at the top after tests, commit, and push succeed.
 
 ## 2026-12-08
+
+### CONTENT-002 — Commit deterministic per-Map resource layouts
+
+- Reads committed Map seed, template, generation version, and dimensions.
+- Commits 12 deterministic resource nodes with Map-scoped resource IDs.
+- Uses an explicit SQLite savepoint so partial resource inserts roll back together.
+- Returns the committed SQL layout on retry without duplicating nodes or resetting depletion and reservation state.
+- Rejects conflicting deterministic rows and Maps that already contain a different legacy or unrelated layout.
+- Keeps the Initial Map legacy resources unchanged and preserves generator safety areas.
 
 ### CONTENT-001 — Add deterministic Map generator v1
 
@@ -418,7 +427,7 @@ Core engineering principles:
 
 | Work ID | Owner | Work | Reserved Files / Modules | Start | Estimate | Reservation Expiry | Status | Notes |
 |---|---|---|---|---|---|---|---|---|
-| CONTENT-002 | Unassigned | Per-Map resource layout | `digit_world/core.py`, `digit_world/resources.py`, commit and rollback tests | - | 4 hours | - | READY | Commit candidate resources atomically; SQL becomes authoritative |
+| CONTENT-003 | Unassigned | Semantic asset-manifest contract | `digit_world/core.py`, asset metadata contracts, related tests | - | 2–4 hours | - | READY | Define semantic references only; do not bind client-specific files |
 
 ## Work Reservation Rules
 
@@ -513,12 +522,12 @@ Appearance Migration
 
 1. Compare the current commit with `db18c42`.
 2. Read the Active Work table in Section 5.
-3. If no developer owns the task, claim `CONTENT-002`.
+3. If no developer owns the task, claim `CONTENT-003`.
 4. Inspect the current source before creating Red Tests.
-5. `CONTENT-002` is resource-layout commit and limited to:
-   - Consume a deterministic candidate generated from the committed Map metadata.
-   - Insert resource nodes atomically and preserve Warp, arrival, spawn, and primary-route safety areas.
-   - Make SQL resource rows authoritative after commit and return the same result on retry.
-   - Roll back all resource inserts when any candidate fails validation or persistence.
-   - Do not combine city zoning, Node failover, or client presentation in this task.
+5. `CONTENT-003` is semantic asset-manifest definition and limited to:
+   - Define semantic terrain, lighting, ambient, and asset-set references for a Map.
+   - Keep gameplay SQL independent from client-specific file paths and rendering engines.
+   - Validate manifest versions and supported semantic profile identifiers.
+   - Preserve deterministic generator and committed resource-layout contracts.
+   - Do not combine decorative placement, city zoning, or client presentation in this task.
 6. Update this document after a successful push.

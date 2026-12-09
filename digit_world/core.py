@@ -375,6 +375,31 @@ class World(ResourceMixin, EnergyMixin, CombatMixin, SocialMixin, AccountMixin):
             self.db.execute('INSERT INTO map_warps(map_id,direction,local_x,local_y,arrival_x,arrival_y,activation_radius,enabled) VALUES(?,?,?,?,?,?,?,?)',(map_id,direction,local_x,local_y,arrival_x,arrival_y,3.0,1))
         return map_id
 
+    def _resolve_map_asset_manifest(self, map_id):
+        row=self.db.execute(
+            'SELECT template_id,asset_set_id,visual_seed,generation_version FROM maps WHERE map_id=?',
+            (map_id,),
+        ).fetchone()
+        if not row:
+            raise ValueError('Map not found')
+        if row['template_id']!='starter_field_v1':
+            raise ValueError('Unsupported Map template')
+        if row['asset_set_id']!='starter_field_v1':
+            raise ValueError('Unsupported asset set')
+        if row['generation_version']!=1:
+            raise ValueError('Unsupported generation version')
+        return {
+            'manifest_version':1,
+            'asset_set_id':row['asset_set_id'],
+            'template_id':row['template_id'],
+            'generation_version':row['generation_version'],
+            'visual_variant':row['visual_seed'],
+            'terrain_profile':'temperate_field_v1',
+            'lighting_profile':'daylight_clear_v1',
+            'ambient_profile':'field_ambient_v1',
+            'material_profile':'natural_ground_v1',
+        }
+
     def _commit_map_resource_layout(self, map_id):
         map_row=self.db.execute(
             'SELECT map_seed,template_id,generation_version,width,height FROM maps WHERE map_id=?',
@@ -885,6 +910,7 @@ class World(ResourceMixin, EnergyMixin, CombatMixin, SocialMixin, AccountMixin):
                 'status':current_map['status'],
                 'spawn_enabled':bool(current_map['spawn_enabled']),
                 'generation_version':current_map['generation_version'],
+                'asset_manifest':self._resolve_map_asset_manifest(p['map_id']),
                 'warps':[{
                     'direction':row['direction'],
                     'local_x':row['local_x'],

@@ -5,7 +5,7 @@
 > **Last updated:** 2026-12-08  
 > **Primary branch:** `main`  
 > **Repository:** `copilotxplorer-coex/digit-world-engine`  
-> **Latest confirmed commit:** `7706f67` (`Add deterministic map generator`)
+> **Latest confirmed commit:** `b319302` (`Add deterministic per map resource layout`)
 
 ---
 
@@ -165,8 +165,8 @@ Core engineering principles:
 |---|---|---|---|---|
 | CONTENT-001 | DONE | Deterministic Map generator v1 | MAP-016 | Produces reproducible read-only candidates with reserved safety areas |
 | CONTENT-002 | DONE | Per-Map resource layout | CONTENT-001 | Commits deterministic resource nodes atomically while preserving SQL runtime state on retry |
-| CONTENT-003 | TODO | Semantic asset-manifest contract | CONTENT-002 | Asset set, lighting, terrain, and ambient profiles; this is the next main task |
-| CONTENT-004 | TODO | Decorative vs gameplay asset separation | CONTENT-003 | Decorative assets do not enter gameplay SQL |
+| CONTENT-003 | DONE | Semantic asset-manifest contract | CONTENT-002 | Exposes deterministic client-independent terrain, lighting, ambient, and material profiles |
+| CONTENT-004 | TODO | Decorative vs gameplay asset separation | CONTENT-003 | Decorative assets do not enter gameplay SQL; this is the next main task |
 | CITY-001 | TODO | 32 × 32 spatial cells | MAP-011 | 16 × 16 cells per Map |
 | CITY-002 | TODO | Build zoning masks | CITY-001 | BUILDABLE/ROAD/WARP/ARRIVAL/SPAWN/LANDMARK |
 | CITY-003 | TODO | Main roads and reserved City Center | CITY-002 | Main road width 12; center approximately 64 × 64 |
@@ -230,6 +230,15 @@ Core engineering principles:
 > Add each new entry at the top after tests, commit, and push succeed.
 
 ## 2026-12-08
+
+### CONTENT-003 — Add semantic asset-manifest contract
+
+- Adds a deterministic read-only semantic manifest for supported Maps.
+- Exposes terrain, lighting, ambient, material, asset-set, and visual-variant profiles.
+- Adds the manifest to the Map Read Contract without exposing generation seeds.
+- Rejects unsupported templates, asset sets, and generation versions.
+- Keeps the contract independent from URLs, file paths, file extensions, and rendering engines.
+- Preserves deterministic generation and committed resource-layout behavior.
 
 ### CONTENT-002 — Commit deterministic per-Map resource layouts
 
@@ -427,7 +436,7 @@ Core engineering principles:
 
 | Work ID | Owner | Work | Reserved Files / Modules | Start | Estimate | Reservation Expiry | Status | Notes |
 |---|---|---|---|---|---|---|---|---|
-| CONTENT-003 | Unassigned | Semantic asset-manifest contract | `digit_world/core.py`, asset metadata contracts, related tests | - | 2–4 hours | - | READY | Define semantic references only; do not bind client-specific files |
+| CONTENT-004 | Unassigned | Decorative vs gameplay asset separation | `digit_world/core.py`, content classification contracts, related tests | - | 2–4 hours | - | READY | Keep decorative data outside gameplay SQL and authoritative collision rules |
 
 ## Work Reservation Rules
 
@@ -522,12 +531,12 @@ Appearance Migration
 
 1. Compare the current commit with `db18c42`.
 2. Read the Active Work table in Section 5.
-3. If no developer owns the task, claim `CONTENT-003`.
+3. If no developer owns the task, claim `CONTENT-004`.
 4. Inspect the current source before creating Red Tests.
-5. `CONTENT-003` is semantic asset-manifest definition and limited to:
-   - Define semantic terrain, lighting, ambient, and asset-set references for a Map.
-   - Keep gameplay SQL independent from client-specific file paths and rendering engines.
-   - Validate manifest versions and supported semantic profile identifiers.
-   - Preserve deterministic generator and committed resource-layout contracts.
-   - Do not combine decorative placement, city zoning, or client presentation in this task.
+5. `CONTENT-004` is decorative/gameplay separation and limited to:
+   - Classify generated content as decorative or gameplay-authoritative.
+   - Keep decorative placement out of gameplay collision, harvesting, ownership, and SQL authority.
+   - Keep gameplay-affecting objects in validated authoritative records.
+   - Preserve semantic manifests, deterministic generation, and committed resource layouts.
+   - Do not combine city zoning or client rendering implementation in this task.
 6. Update this document after a successful push.

@@ -376,6 +376,20 @@ def test_me_exposes_current_map_read_contract():
             "status": "READY",
             "spawn_enabled": True,
             "generation_version": 1,
+            "asset_manifest": {
+                "manifest_version": 1,
+                "asset_set_id": "starter_field_v1",
+                "template_id": "starter_field_v1",
+                "generation_version": 1,
+                "visual_variant": world.db.execute(
+                    "SELECT visual_seed FROM maps WHERE map_id=?",
+                    (player_map_id,),
+                ).fetchone()["visual_seed"],
+                "terrain_profile": "temperate_field_v1",
+                "lighting_profile": "daylight_clear_v1",
+                "ambient_profile": "field_ambient_v1",
+                "material_profile": "natural_ground_v1",
+            },
             "warps": [
                 {
                     "direction": "north",

@@ -129,7 +129,7 @@ def create_v6_database(path):
 def test_new_database_has_map_schema_v7():
     world = World(":memory:")
     try:
-        assert world.db.execute("PRAGMA user_version").fetchone()[0] == 7
+        assert world.db.execute("PRAGMA user_version").fetchone()[0] == 8
         names = table_names(world)
         assert "maps" in names
         assert "map_warps" in names
@@ -279,7 +279,7 @@ def test_v6_database_migrates_all_entities_to_initial_map(tmp_path):
 
     world = World(path)
     try:
-        assert world.db.execute("PRAGMA user_version").fetchone()[0] == 7
+        assert world.db.execute("PRAGMA user_version").fetchone()[0] == 8
         map_id = initial_map(world)["map_id"]
         assert world.db.execute(
             "SELECT map_id FROM players WHERE id='legacy-map-player'"
@@ -322,7 +322,7 @@ def test_copy_database_accepts_map_schema_versions(tmp_path, version):
 
 
 def test_schema_v8_is_rejected(tmp_path):
-    path = tmp_path / "world-v8.sqlite3"
+    path = tmp_path / "world-v9.sqlite3"
     db = sqlite3.connect(path)
     try:
         db.execute(
@@ -333,7 +333,7 @@ def test_schema_v8_is_rejected(tmp_path):
             "appearance_id TEXT NOT NULL DEFAULT 'default_humanoid'"
             ")"
         )
-        db.execute("PRAGMA user_version=8")
+        db.execute("PRAGMA user_version=9")
         db.commit()
     finally:
         db.close()

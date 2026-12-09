@@ -17,7 +17,7 @@ def player_columns(world):
 def test_new_database_has_default_appearance():
     world = World(":memory:")
     try:
-        assert world.db.execute("PRAGMA user_version").fetchone()[0] == 7
+        assert world.db.execute("PRAGMA user_version").fetchone()[0] == 8
         assert "appearance_id" in player_columns(world)
 
         pending = world.execute(
@@ -95,7 +95,7 @@ def test_v4_database_migrates_to_v5(tmp_path):
 
     world = World(path)
     try:
-        assert world.db.execute("PRAGMA user_version").fetchone()[0] == 7
+        assert world.db.execute("PRAGMA user_version").fetchone()[0] == 8
         row = world.db.execute(
             "SELECT name,appearance_id FROM players WHERE id=?",
             ("legacy-player",),
@@ -132,7 +132,7 @@ def test_copy_database_accepts_current_schema_versions(tmp_path, version):
 
 
 def test_newer_database_is_rejected(tmp_path):
-    path = tmp_path / "world-v8.sqlite3"
+    path = tmp_path / "world-v9.sqlite3"
     db = sqlite3.connect(path)
     try:
         db.execute(
@@ -146,7 +146,7 @@ def test_newer_database_is_rejected(tmp_path):
             "bag TEXT DEFAULT '{}'"
             ")"
         )
-        db.execute("PRAGMA user_version=8")
+        db.execute("PRAGMA user_version=9")
         db.commit()
     finally:
         db.close()

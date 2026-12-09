@@ -26,7 +26,7 @@ from .social import SocialMixin, clean_text
 from .resources import ResourceMixin
 
 log = logging.getLogger('digit.world')
-SCHEMA = 7
+SCHEMA = 8
 RECIPES = {
     'brick': {'cost': 2, 'seconds': 2, 'weight': 1},
     'training_blade': {'cost': 4, 'seconds': 2, 'weight': 3},
@@ -99,6 +99,7 @@ class World(ResourceMixin, EnergyMixin, CombatMixin, SocialMixin, AccountMixin):
                 "CREATE TABLE IF NOT EXISTS metadata(key TEXT PRIMARY KEY,value TEXT)",
                 "CREATE TABLE IF NOT EXISTS maps(map_id TEXT PRIMARY KEY CHECK(length(map_id)=8 AND CAST(map_id AS INTEGER) BETWEEN 10000000 AND 99999999 AND printf('%08d',CAST(map_id AS INTEGER))=map_id),world_x INTEGER NOT NULL,world_y INTEGER NOT NULL,template_id TEXT NOT NULL,map_seed TEXT NOT NULL,visual_seed TEXT NOT NULL,generation_version INTEGER NOT NULL,asset_set_id TEXT NOT NULL,width INTEGER NOT NULL CHECK(width=512),height INTEGER NOT NULL CHECK(height=512),status TEXT NOT NULL CHECK(status IN ('READY','DORMANT','SUSPENDED')),spawn_enabled INTEGER NOT NULL CHECK(spawn_enabled IN (0,1)),created_by TEXT,created_at REAL NOT NULL,UNIQUE(world_x,world_y))",
                 "CREATE TABLE IF NOT EXISTS map_warps(map_id TEXT NOT NULL,direction TEXT NOT NULL CHECK(direction IN ('north','east','south','west')),local_x REAL NOT NULL,local_y REAL NOT NULL,arrival_x REAL NOT NULL,arrival_y REAL NOT NULL,activation_radius REAL NOT NULL CHECK(activation_radius>0),enabled INTEGER NOT NULL CHECK(enabled IN (0,1)),PRIMARY KEY(map_id,direction))",
+                "CREATE TABLE IF NOT EXISTS map_expansion_operations(operation_id TEXT PRIMARY KEY,owner TEXT NOT NULL,source_map_id TEXT NOT NULL,direction TEXT NOT NULL CHECK(direction IN ('north','east','south','west')),target_world_x INTEGER NOT NULL,target_world_y INTEGER NOT NULL,quoted_cost INTEGER NOT NULL CHECK(quoted_cost>=0),ruleset_version TEXT NOT NULL,request_fingerprint TEXT NOT NULL,status TEXT NOT NULL CHECK(status IN ('RECEIVED','PENDING','COMMITTED','CANCELLED','CONFLICT','REJECTED')),resulting_map_id TEXT,created_at REAL NOT NULL,updated_at REAL NOT NULL)",
             ]
             for sql in statements: self.db.execute(sql)
             self.db.execute("CREATE TABLE IF NOT EXISTS vitals(owner TEXT PRIMARY KEY,energy REAL,form TEXT DEFAULT 'normal',updated_at REAL,charge_ready REAL DEFAULT 0,auto_enabled INTEGER DEFAULT 0,auto_threshold REAL DEFAULT 25,auto_amount INTEGER DEFAULT 1,auto_reserve INTEGER DEFAULT 0)")
@@ -126,12 +127,136 @@ class World(ResourceMixin, EnergyMixin, CombatMixin, SocialMixin, AccountMixin):
             # No offline combat simulation after a server restart.
             self.db.execute("UPDATE combats SET done=1,outcome='server_restart' WHERE done=0")
             self._seed_starter_field(initial_map_id)
-            self.db.execute('PRAGMA user_version=7')
+            self.db.execute('PRAGMA user_version=8')
             self.db.commit()
         except Exception:
             self.db.rollback(); self.db.close(); raise
         self.last_tick = self.clock()
-        log.info('world_ready schema=7 migrated_from=%s', version)
+        log.info('world_ready schema=8 migrated_from=%s', version)
+
+    def _map_expansion_operation_dict(self, row):
+        return {
+            'operation_id':row['operation_id'],
+            'owner':row['owner'],
+            'source_map_id':row['source_map_id'],
+            'direction':row['direction'],
+            'target_world_x':row['target_world_x'],
+            'target_world_y':row['target_world_y'],
+            'quoted_cost':row['quoted_cost'],
+            'ruleset_version':row['ruleset_version'],
+            'request_fingerprint':row['request_fingerprint'],
+            'status':row['status'],
+            'resulting_map_id':row['resulting_map_id'],
+            'created_at':row['created_at'],
+            'updated_at':row['updated_at'],
+        }
+
+    def _create_map_expansion_operation(self, owner, args):
+        required={
+            'operation_id','direction','target_world_x','target_world_y',
+            'quoted_cost','ruleset_version',
+        }
+        if set(args)!=required:
+            raise ValueError('Invalid expansion operation payload')
+        player=self._p(owner)
+        operation_id=args['operation_id']
+        direction=args['direction']
+        if not isinstance(operation_id,str) or not operation_id or len(operation_id)>128:
+            raise ValueError('Invalid operation ID')
+        if direction not in ('north','east','south','west'):
+            raise ValueError('Invalid expansion direction')
+        target_world_x=args['target_world_x']
+        target_world_y=args['target_world_y']
+        quoted_cost=args['quoted_cost']
+        ruleset_version=args['ruleset_version']
+        if not isinstance(target_world_x,int) or not isinstance(target_world_y,int):
+            raise ValueError('Invalid expansion target')
+        if not isinstance(quoted_cost,int) or quoted_cost<0:
+            raise ValueError('Invalid expansion quote')
+        if not isinstance(ruleset_version,str) or not ruleset_version:
+            raise ValueError('Invalid expansion ruleset')
+        fingerprint_payload={
+            'owner':owner,
+            'source_map_id':player['map_id'],
+            'direction':direction,
+            'target_world_x':target_world_x,
+            'target_world_y':target_world_y,
+            'quoted_cost':quoted_cost,
+            'ruleset_version':ruleset_version,
+        }
+        fingerprint=hashlib.sha256(
+            json.dumps(
+                fingerprint_payload,
+                sort_keys=True,
+                separators=(',',':'),
+            ).encode('utf-8')
+        ).hexdigest()
+        existing=self.db.execute(
+            'SELECT operation_id,owner,source_map_id,direction,target_world_x,target_world_y,quoted_cost,ruleset_version,request_fingerprint,status,resulting_map_id,created_at,updated_at FROM map_expansion_operations WHERE operation_id=?',
+            (operation_id,),
+        ).fetchone()
+        if existing:
+            if existing['request_fingerprint']==fingerprint:
+                return self._map_expansion_operation_dict(existing)
+            if existing['status'] not in ('COMMITTED','CANCELLED','REJECTED','CONFLICT'):
+                now=self.clock()
+                self.db.execute(
+                    "UPDATE map_expansion_operations SET status='CONFLICT',updated_at=? WHERE operation_id=?",
+                    (now,operation_id),
+                )
+                self.db.commit()
+            row=self.db.execute(
+                'SELECT operation_id,owner,source_map_id,direction,target_world_x,target_world_y,quoted_cost,ruleset_version,request_fingerprint,status,resulting_map_id,created_at,updated_at FROM map_expansion_operations WHERE operation_id=?',
+                (operation_id,),
+            ).fetchone()
+            return self._map_expansion_operation_dict(row)
+        now=self.clock()
+        self.db.execute(
+            'INSERT INTO map_expansion_operations(operation_id,owner,source_map_id,direction,target_world_x,target_world_y,quoted_cost,ruleset_version,request_fingerprint,status,resulting_map_id,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)',
+            (
+                operation_id,owner,player['map_id'],direction,target_world_x,
+                target_world_y,quoted_cost,ruleset_version,fingerprint,
+                'RECEIVED',None,now,now,
+            ),
+        )
+        self.db.commit()
+        row=self.db.execute(
+            'SELECT operation_id,owner,source_map_id,direction,target_world_x,target_world_y,quoted_cost,ruleset_version,request_fingerprint,status,resulting_map_id,created_at,updated_at FROM map_expansion_operations WHERE operation_id=?',
+            (operation_id,),
+        ).fetchone()
+        return self._map_expansion_operation_dict(row)
+
+    def _transition_map_expansion_operation(self, operation_id, target_status, resulting_map_id=None):
+        row=self.db.execute(
+            'SELECT operation_id,owner,source_map_id,direction,target_world_x,target_world_y,quoted_cost,ruleset_version,request_fingerprint,status,resulting_map_id,created_at,updated_at FROM map_expansion_operations WHERE operation_id=?',
+            (operation_id,),
+        ).fetchone()
+        if not row:
+            raise ValueError('Expansion operation not found')
+        terminal={'COMMITTED','CANCELLED','REJECTED','CONFLICT'}
+        if row['status'] in terminal:
+            raise ValueError('Expansion operation is terminal')
+        allowed={
+            'RECEIVED':{'PENDING','REJECTED','CANCELLED'},
+            'PENDING':{'COMMITTED','REJECTED','CANCELLED'},
+        }
+        if target_status not in allowed.get(row['status'],set()):
+            raise ValueError('Invalid expansion operation transition')
+        if target_status=='COMMITTED' and not resulting_map_id:
+            raise ValueError('Committed operation requires resulting Map ID')
+        if target_status!='COMMITTED' and resulting_map_id is not None:
+            raise ValueError('Resulting Map ID is only valid for committed operations')
+        now=self.clock()
+        self.db.execute(
+            'UPDATE map_expansion_operations SET status=?,resulting_map_id=?,updated_at=? WHERE operation_id=?',
+            (target_status,resulting_map_id,now,operation_id),
+        )
+        self.db.commit()
+        updated=self.db.execute(
+            'SELECT operation_id,owner,source_map_id,direction,target_world_x,target_world_y,quoted_cost,ruleset_version,request_fingerprint,status,resulting_map_id,created_at,updated_at FROM map_expansion_operations WHERE operation_id=?',
+            (operation_id,),
+        ).fetchone()
+        return self._map_expansion_operation_dict(updated)
 
     def _ensure_initial_map(self):
         existing=self.db.execute('SELECT map_id FROM maps WHERE world_x=0 AND world_y=0').fetchone()

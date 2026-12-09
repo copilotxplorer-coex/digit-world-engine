@@ -5,7 +5,7 @@
 > **Last updated:** 2026-12-08  
 > **Primary branch:** `main`  
 > **Repository:** `copilotxplorer-coex/digit-world-engine`  
-> **Latest confirmed commit:** `716634a` (`Add read-only warp destination resolution`)
+> **Latest confirmed commit:** `3c7b124` (`Add read-only map expansion quote`)
 
 ---
 
@@ -73,7 +73,7 @@ Core engineering principles:
 
 ### Map
 
-- Schema version 7.
+- Schema version 8.
 - Persistent random eight-digit Initial Map ID.
 - Standard Map dimensions of 512 × 512 using centered local coordinates.
 - Valid movement range: `-256 < x < 256` and `-256 < y < 256`.
@@ -151,8 +151,8 @@ Core engineering principles:
 | MAP-007 | DONE | Read-only CLI Warp Prompt | MAP-006 | Shows a nearby Warp once per radius entry; does not move the player |
 | MAP-008 | DONE | Read-only destination resolution | MAP-007 | Reports an existing destination Map or `Undiscovered` without changing world state |
 | MAP-009 | DONE | Expansion quote contract | MAP-008 | Returns a deterministic read-only Digit Soul quote without charging it |
-| MAP-010 | TODO | Expansion operation schema and state machine | MAP-009 | RECEIVED/PENDING/COMMITTED/CANCELLED/CONFLICT/REJECTED; this is the next Map task |
-| MAP-011 | TODO | Atomic Map creation, Warp creation, and Digit Soul charge | MAP-010 | Map and payment must commit together |
+| MAP-010 | DONE | Expansion operation schema and state machine | MAP-009 | Persistent idempotent operations with validated lifecycle transitions and conflict detection |
+| MAP-011 | TODO | Atomic Map creation, Warp creation, and Digit Soul charge | MAP-010 | Map and payment must commit together; this is the next Map task |
 | MAP-012 | TODO | `use_warp` for an existing destination Map | MAP-010 | Recheck proximity and use Map handoff |
 | MAP-013 | TODO | Map handoff integration | MAP-012 | No overlapping authority; retry the same operation |
 | MAP-014 | TODO | Warp exit-to-rearm debounce | MAP-012 | Player must leave the radius before reuse |
@@ -230,6 +230,15 @@ Core engineering principles:
 > Add each new entry at the top after tests, commit, and push succeed.
 
 ## 2026-12-08
+
+### MAP-010 — Add expansion operation schema and state machine
+
+- Upgrades the database to schema version 8.
+- Adds persistent `map_expansion_operations` records with request fingerprints.
+- Supports `RECEIVED`, `PENDING`, `COMMITTED`, `CANCELLED`, `CONFLICT`, and `REJECTED`.
+- Returns the same record for an identical retry and marks conflicting payloads as `CONFLICT`.
+- Enforces allowed transitions and terminal-state protection.
+- Does not charge Digit Soul, create a Map, move the player, or start handoff.
 
 ### MAP-009 — Add read-only Map expansion quote
 
@@ -344,7 +353,7 @@ Core engineering principles:
 
 | Work ID | Owner | Work | Reserved Files / Modules | Start | Estimate | Reservation Expiry | Status | Notes |
 |---|---|---|---|---|---|---|---|---|
-| MAP-010 | Unassigned | Expansion operation schema and state machine | `digit_world/core.py`, schema migration, related tests | - | 2–4 hours | - | READY | Define operation persistence only; do not charge Digit Soul or create a Map |
+| MAP-011 | Unassigned | Atomic Map creation, Warp creation, and Digit Soul charge | `digit_world/core.py`, schema and transaction tests | - | 4 hours | - | READY | One atomic transaction; no player handoff in this task |
 
 ## Work Reservation Rules
 
@@ -439,12 +448,12 @@ Appearance Migration
 
 1. Compare the current commit with `db18c42`.
 2. Read the Active Work table in Section 5.
-3. If no developer owns the task, claim `MAP-010`.
+3. If no developer owns the task, claim `MAP-011`.
 4. Inspect the current source before creating Red Tests.
-5. `MAP-010` is operation-schema-only and limited to:
-   - Persist idempotent expansion operations and their lifecycle states.
-   - Detect conflicts when the same operation ID carries different data.
-   - Do not charge Digit Soul.
-   - Do not create a destination Map.
-   - Do not start handoff.
+5. `MAP-011` is atomic-commit-only and limited to:
+   - Revalidate the operation, source Map, destination coordinate, quote, and player balance.
+   - Create the destination Map and its four Warp records in the same transaction that charges Digit Soul.
+   - Commit one resulting Map ID to the operation.
+   - Roll back the Map, Warp records, payment, and operation transition together on failure.
+   - Do not move the player or start handoff.
 6. Update this document after a successful push.

@@ -396,6 +396,36 @@ class World(ResourceMixin, EnergyMixin, CombatMixin, SocialMixin, AccountMixin):
     def _weight(self, bag): return sum(RECIPES.get(k, {'weight':1})['weight'] * v for k,v in bag.items())
     def _bag(self, pid, bag): self.db.execute('UPDATE players SET bag=? WHERE id=?',(json.dumps(bag),pid))
     def _distance(self, a, b): return math.hypot(a['x']-b['x'],a['y']-b['y'])
+    def _rearm_warp_after_move(self, player_id, map_id, x, y):
+        key='warp_rearm:'+player_id
+        row=self.db.execute(
+            'SELECT value FROM metadata WHERE key=?',
+            (key,),
+        ).fetchone()
+        if not row:
+            return
+        state=json.loads(row['value'])
+        if state.get('armed') is not False or state.get('map_id')!=map_id:
+            return
+        arrival_x=state.get('arrival_x')
+        arrival_y=state.get('arrival_y')
+        radius=state.get('activation_radius')
+        if (
+            not isinstance(arrival_x,(int,float))
+            or not isinstance(arrival_y,(int,float))
+            or not isinstance(radius,(int,float))
+        ):
+            return
+        if math.hypot(x-arrival_x,y-arrival_y)>radius:
+            state['armed']=True
+            self.db.execute(
+                'UPDATE metadata SET value=? WHERE key=?',
+                (
+                    json.dumps(state,sort_keys=True,separators=(',',':')),
+                    key,
+                ),
+            )
+
     def _validate_move_position(self, player, x, y):
         if not math.isfinite(x) or not math.isfinite(y):
             raise ValueError('Runtime returned invalid move position')
@@ -694,10 +724,36 @@ class World(ResourceMixin, EnergyMixin, CombatMixin, SocialMixin, AccountMixin):
                         metadata_key,
                     ),
                 )
+                rearm_state={
+                    'armed':False,
+                    'map_id':contract['destination_map_id'],
+                    'operation_id':operation_id,
+                    'arrival_x':float(arrival_x),
+                    'arrival_y':float(arrival_y),
+                    'activation_radius':3.0,
+                }
+                self.db.execute(
+                    'INSERT INTO metadata(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',
+                    (
+                        'warp_rearm:'+pid,
+                        json.dumps(rearm_state,sort_keys=True,separators=(',',':')),
+                    ),
+                )
             except sqlite3.IntegrityError as exc:
                 raise RuntimeError(str(exc)) from exc
             return committed
         if action=='use_warp':
+            rearm_row=self.db.execute(
+                'SELECT value FROM metadata WHERE key=?',
+                ('warp_rearm:'+pid,),
+            ).fetchone()
+            if rearm_row:
+                rearm_state=json.loads(rearm_row['value'])
+                if (
+                    rearm_state.get('armed') is False
+                    and rearm_state.get('map_id')==p['map_id']
+                ):
+                    raise ValueError('Warp is disarmed until exit')
             if set(a)!={'operation_id','direction'}:
                 raise ValueError('use_warp requires operation_id and direction')
             operation_id=a['operation_id']
@@ -839,6 +895,7 @@ class World(ResourceMixin, EnergyMixin, CombatMixin, SocialMixin, AccountMixin):
                         pid,
                     )
                 )
+                self._rearm_warp_after_move(pid,p['map_id'],nx,ny)
 
                 return {
                     'x': nx,
@@ -848,6 +905,7 @@ class World(ResourceMixin, EnergyMixin, CombatMixin, SocialMixin, AccountMixin):
             nx,ny = self._validate_move_position(p,p['x']+dx,p['y']+dy)
             self.db.execute('UPDATE players SET x=?,y=? WHERE id=?',(nx,ny,pid))
             self.db.execute("UPDATE actors SET move_after=?,state='moving',until_at=? WHERE owner=?",(now+.2,now+.2,pid))
+            self._rearm_warp_after_move(pid,p['map_id'],nx,ny)
             return {'x':nx,'y':ny}
         if action=='resource_inspect':
             if set(a)!={'object_id'}:

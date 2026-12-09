@@ -221,9 +221,31 @@ def format_warp_prompt(me):
             + ' | ' + str(destination.get('status', '-'))
         )
     if state == 'undiscovered' and destination.get('map_id') is None:
-        return (
+        destination_text = (
             prompt + '\nDestination: Undiscovered | World '
             + str(world_x) + ',' + str(world_y)
+        )
+        quote = destination.get('expansion_quote')
+        if not isinstance(quote, dict):
+            return destination_text
+        required = (
+            'cost',
+            'currency',
+            'ruleset_version',
+            'balance',
+            'affordable',
+        )
+        if not all(key in quote for key in required):
+            return destination_text
+        if quote.get('currency') != 'digitsoul':
+            return destination_text
+        affordability = 'Affordable' if quote.get('affordable') else 'Not affordable'
+        return (
+            destination_text
+            + '\nExpansion Quote: ' + str(quote['cost'])
+            + ' Digit Soul | Balance ' + str(quote['balance'])
+            + ' | ' + affordability
+            + '\nRuleset: ' + str(quote['ruleset_version'])
         )
     return prompt
 

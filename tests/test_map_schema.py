@@ -465,11 +465,19 @@ def test_me_exposes_warp_proximity_read_contract():
         assert proximity["warp"]["distance"] == 0.0
         assert proximity["warp"]["activation_radius"] == 3.0
         assert proximity["warp"]["enabled"] is True
-        assert proximity["warp"]["destination"] == {
-            "state": "undiscovered",
+        destination = proximity["warp"]["destination"]
+        assert destination["state"] == "undiscovered"
+        assert destination["world_x"] == 0
+        assert destination["world_y"] == 1
+        assert destination["map_id"] is None
+        assert destination["expansion_quote"] == {
+            "cost": 100,
+            "currency": "digitsoul",
+            "ruleset_version": "map_expansion_v1",
             "world_x": 0,
             "world_y": 1,
-            "map_id": None,
+            "balance": 0,
+            "affordable": False,
         }
     finally:
         world.close()
@@ -641,11 +649,19 @@ def test_me_reports_undiscovered_warp_destination_without_creating_map():
         before = world.db.execute("SELECT COUNT(map_id) FROM maps").fetchone()[0]
         set_player_position(world, confirmed["player_id"], 248.0, 0.0)
         result = world.execute(confirmed["token"], "me", {})
-        assert result["warp_proximity"]["warp"]["destination"] == {
-            "state": "undiscovered",
+        destination = result["warp_proximity"]["warp"]["destination"]
+        assert destination["state"] == "undiscovered"
+        assert destination["world_x"] == 1
+        assert destination["world_y"] == 0
+        assert destination["map_id"] is None
+        assert destination["expansion_quote"] == {
+            "cost": 100,
+            "currency": "digitsoul",
+            "ruleset_version": "map_expansion_v1",
             "world_x": 1,
             "world_y": 0,
-            "map_id": None,
+            "balance": 0,
+            "affordable": False,
         }
         assert world.db.execute("SELECT COUNT(map_id) FROM maps").fetchone()[0] == before
     finally:

@@ -315,6 +315,15 @@ class World(ResourceMixin, EnergyMixin, CombatMixin, SocialMixin, AccountMixin):
                         'world_x':destination_x,
                         'world_y':destination_y,
                         'map_id':None,
+                        'expansion_quote':{
+                            'cost':100,
+                            'currency':'digitsoul',
+                            'ruleset_version':'map_expansion_v1',
+                            'world_x':destination_x,
+                            'world_y':destination_y,
+                            'balance':p['soul'],
+                            'affordable':p['soul']>=100,
+                        },
                     }
                 warp_proximity={
                     'in_range':True,

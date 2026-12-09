@@ -375,6 +375,77 @@ class World(ResourceMixin, EnergyMixin, CombatMixin, SocialMixin, AccountMixin):
             self.db.execute('INSERT INTO map_warps(map_id,direction,local_x,local_y,arrival_x,arrival_y,activation_radius,enabled) VALUES(?,?,?,?,?,?,?,?)',(map_id,direction,local_x,local_y,arrival_x,arrival_y,3.0,1))
         return map_id
 
+    def _transition_map_lifecycle(self, map_id, target_status, authority='central'):
+        if authority!='central':
+            raise ValueError('Central authority required')
+        if target_status not in ('READY','DORMANT','SUSPENDED'):
+            raise ValueError('Invalid Map lifecycle transition')
+        row=self.db.execute(
+            'SELECT status FROM maps WHERE map_id=?',
+            (map_id,),
+        ).fetchone()
+        if not row:
+            raise ValueError('Map not found')
+        current=row['status']
+        if current==target_status:
+            return {
+                'map_id':map_id,
+                'previous_status':current,
+                'status':current,
+                'authority':'central',
+            }
+        if current=='SUSPENDED':
+            if target_status=='READY':
+                raise ValueError('Suspended Map requires manual recovery')
+            raise ValueError('Invalid Map lifecycle transition')
+        allowed={
+            'READY':{'DORMANT','SUSPENDED'},
+            'DORMANT':{'READY','SUSPENDED'},
+        }
+        if target_status not in allowed.get(current,set()):
+            raise ValueError('Invalid Map lifecycle transition')
+        if current=='READY' and target_status=='DORMANT':
+            if self.db.execute(
+                'SELECT 1 FROM players p JOIN sessions s ON s.owner=p.id WHERE p.map_id=? AND s.online=1 LIMIT 1',
+                (map_id,),
+            ).fetchone():
+                raise ValueError('Map has online players')
+            if self.db.execute(
+                "SELECT 1 FROM map_expansion_operations WHERE source_map_id=? AND status IN ('RECEIVED','PENDING') LIMIT 1",
+                (map_id,),
+            ).fetchone():
+                raise ValueError('Map has pending expansion operations')
+            prepared=False
+            for metadata in self.db.execute(
+                "SELECT value FROM metadata WHERE key LIKE 'handoff:%'"
+            ).fetchall():
+                try:
+                    contract=json.loads(metadata['value'])
+                except Exception:
+                    continue
+                if (
+                    contract.get('status')=='PREPARED'
+                    and (
+                        contract.get('source_map_id')==map_id
+                        or contract.get('destination_map_id')==map_id
+                    )
+                ):
+                    prepared=True
+                    break
+            if prepared:
+                raise ValueError('Map has prepared handoffs')
+        self.db.execute(
+            'UPDATE maps SET status=? WHERE map_id=?',
+            (target_status,map_id),
+        )
+        self.db.commit()
+        return {
+            'map_id':map_id,
+            'previous_status':current,
+            'status':target_status,
+            'authority':'central',
+        }
+
     def _select_new_player_spawn_map(self):
         active=self.db.execute(
             "SELECT DISTINCT m.world_x,m.world_y FROM players p JOIN sessions s ON s.owner=p.id JOIN maps m ON m.map_id=p.map_id WHERE s.online=1 AND m.status='READY'"

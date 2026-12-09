@@ -5,7 +5,7 @@
 > **Last updated:** 2026-12-08  
 > **Primary branch:** `main`  
 > **Repository:** `copilotxplorer-coex/digit-world-engine`  
-> **Latest confirmed commit:** `b485240` (`Add warp exit rearm debounce`)
+> **Latest confirmed commit:** `cb13d23` (`Add deterministic new player map selection`)
 
 ---
 
@@ -157,13 +157,13 @@ Core engineering principles:
 | MAP-013 | DONE | Map handoff integration | MAP-012 | Commits destination ownership and arrival coordinates exactly once with atomic rollback |
 | MAP-014 | DONE | Warp exit-to-rearm debounce | MAP-013 | Disarms Warp use on arrival and rearms only after leaving the arrival radius |
 | MAP-015 | DONE | New-player spawn within 10 Maps of an Active Map | MAP-014 | Assigns new players to deterministic existing eligible Maps without creating a free Map |
-| MAP-016 | TODO | Map dormancy and activation contract | MAP-015 | One Node may serve multiple Maps; this is the next Map task |
+| MAP-016 | DONE | Map dormancy and activation contract | MAP-015 | Enforces Central-authoritative READY, DORMANT, and SUSPENDED transitions with safety gates |
 
 ### Map Content and Cities
 
 | ID | Status | Work | Dependency | Scope / Constraint |
 |---|---|---|---|---|
-| CONTENT-001 | TODO | Deterministic Map generator v1 | MAP-011 | Seed, template, and generation version |
+| CONTENT-001 | TODO | Deterministic Map generator v1 | MAP-016 | Seed, template, and generation version; this is the next main task |
 | CONTENT-002 | TODO | Per-Map resource layout | CONTENT-001 | Reserve Warp, arrival, spawn, and main routes |
 | CONTENT-003 | TODO | Semantic asset-manifest contract | CONTENT-001 | Asset set, lighting, terrain, and ambient profiles |
 | CONTENT-004 | TODO | Decorative vs gameplay asset separation | CONTENT-003 | Decorative assets do not enter gameplay SQL |
@@ -230,6 +230,15 @@ Core engineering principles:
 > Add each new entry at the top after tests, commit, and push succeed.
 
 ## 2026-12-08
+
+### MAP-016 — Add authoritative Map lifecycle transitions
+
+- Adds Central-authoritative lifecycle transitions for `READY`, `DORMANT`, and `SUSPENDED` Maps.
+- Allows `READY` to become `DORMANT` or `SUSPENDED`, and `DORMANT` to become `READY` or `SUSPENDED`.
+- Keeps identical-state retries idempotent and requires manual recovery from `SUSPENDED`.
+- Blocks dormancy while online players, pending expansion operations, or prepared handoffs exist.
+- Preserves spawn, Warp, handoff, rearm, and expansion behavior.
+- Does not create Maps or implement Node failover or spatial replication.
 
 ### MAP-015 — Add deterministic new-player Map selection
 
@@ -400,7 +409,7 @@ Core engineering principles:
 
 | Work ID | Owner | Work | Reserved Files / Modules | Start | Estimate | Reservation Expiry | Status | Notes |
 |---|---|---|---|---|---|---|---|---|
-| MAP-016 | Unassigned | Map dormancy and activation contract | `digit_world/core.py`, Node authority contracts, related tests | - | 4 hours | - | READY | Define lifecycle only; do not combine Node failover or spatial replication |
+| CONTENT-001 | Unassigned | Deterministic Map generator v1 | `digit_world/core.py`, generator contracts, related tests | - | 4 hours | - | READY | Generate deterministic content only; SQL remains authoritative after commit |
 
 ## Work Reservation Rules
 
@@ -495,12 +504,12 @@ Appearance Migration
 
 1. Compare the current commit with `db18c42`.
 2. Read the Active Work table in Section 5.
-3. If no developer owns the task, claim `MAP-016`.
+3. If no developer owns the task, claim `CONTENT-001`.
 4. Inspect the current source before creating Red Tests.
-5. `MAP-016` is Map lifecycle definition and limited to:
-   - Define Active, Dormant, and Suspended lifecycle rules for existing Maps.
-   - Define activation eligibility and the authoritative transition owner.
-   - Preserve current spawn, Warp, handoff, and expansion behavior.
-   - Do not implement Node failover or spatial replication in this task.
-   - Do not create Maps automatically during lifecycle transitions.
+5. `CONTENT-001` is deterministic Map generation and limited to:
+   - Derive deterministic content from Map seed, template ID, and generation version.
+   - Reserve Warp, arrival, spawn, and primary-route safety areas.
+   - Produce a reproducible candidate layout before SQL commit.
+   - Keep committed SQL content authoritative after generation.
+   - Do not combine city zoning, Node failover, or client presentation in this task.
 6. Update this document after a successful push.

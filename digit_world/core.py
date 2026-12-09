@@ -375,6 +375,30 @@ class World(ResourceMixin, EnergyMixin, CombatMixin, SocialMixin, AccountMixin):
             self.db.execute('INSERT INTO map_warps(map_id,direction,local_x,local_y,arrival_x,arrival_y,activation_radius,enabled) VALUES(?,?,?,?,?,?,?,?)',(map_id,direction,local_x,local_y,arrival_x,arrival_y,3.0,1))
         return map_id
 
+    def _select_new_player_spawn_map(self):
+        active=self.db.execute(
+            "SELECT DISTINCT m.world_x,m.world_y FROM players p JOIN sessions s ON s.owner=p.id JOIN maps m ON m.map_id=p.map_id WHERE s.online=1 AND m.status='READY'"
+        ).fetchall()
+        if not active:
+            bootstrap=self.db.execute(
+                "SELECT world_x,world_y FROM maps WHERE world_x=0 AND world_y=0 AND status='READY'"
+            ).fetchone()
+            if bootstrap:
+                active=[bootstrap]
+        if not active:
+            raise ValueError('No eligible spawn Map')
+        candidates=self.db.execute(
+            "SELECT m.map_id,m.world_x,m.world_y,COUNT(p.id) AS population FROM maps m LEFT JOIN players p ON p.map_id=m.map_id WHERE m.status='READY' AND m.spawn_enabled=1 GROUP BY m.map_id,m.world_x,m.world_y ORDER BY population,m.world_x,m.world_y,m.map_id"
+        ).fetchall()
+        for candidate in candidates:
+            if any(
+                abs(candidate['world_x']-anchor['world_x'])
+                +abs(candidate['world_y']-anchor['world_y'])<=10
+                for anchor in active
+            ):
+                return candidate['map_id']
+        raise ValueError('No eligible spawn Map')
+
     def _ensure_actor(self, pid):
         self.db.execute('INSERT OR IGNORE INTO sessions(owner) VALUES(?)', (pid,))
         self.db.execute('INSERT OR IGNORE INTO actors(owner) VALUES(?)', (pid,))

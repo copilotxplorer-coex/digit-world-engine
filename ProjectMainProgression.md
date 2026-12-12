@@ -5,7 +5,7 @@
 > **Last updated:** 2026-12-08  
 > **Primary branch:** `main`  
 > **Repository:** `copilotxplorer-coex/digit-world-engine`  
-> **Latest confirmed commit:** `b319302` (`Add deterministic per map resource layout`)
+> **Latest confirmed commit:** `66f3466` (`Add semantic map asset manifest`)
 
 ---
 
@@ -166,7 +166,7 @@ Core engineering principles:
 | CONTENT-001 | DONE | Deterministic Map generator v1 | MAP-016 | Produces reproducible read-only candidates with reserved safety areas |
 | CONTENT-002 | DONE | Per-Map resource layout | CONTENT-001 | Commits deterministic resource nodes atomically while preserving SQL runtime state on retry |
 | CONTENT-003 | DONE | Semantic asset-manifest contract | CONTENT-002 | Exposes deterministic client-independent terrain, lighting, ambient, and material profiles |
-| CONTENT-004 | TODO | Decorative vs gameplay asset separation | CONTENT-003 | Decorative assets do not enter gameplay SQL; this is the next main task |
+| CONTENT-004 | DONE | Decorative vs gameplay asset separation | CONTENT-003 | Decorative content remains outside authoritative gameplay SQL and collision rules |
 | CITY-001 | TODO | 32 × 32 spatial cells | MAP-011 | 16 × 16 cells per Map |
 | CITY-002 | TODO | Build zoning masks | CITY-001 | BUILDABLE/ROAD/WARP/ARRIVAL/SPAWN/LANDMARK |
 | CITY-003 | TODO | Main roads and reserved City Center | CITY-002 | Main road width 12; center approximately 64 × 64 |
@@ -228,6 +228,18 @@ Core engineering principles:
 # Section 4: Update History
 
 > Add each new entry at the top after tests, commit, and push succeed.
+
+## 2026-12-12
+
+### CONTENT-004 - Separate decorative and gameplay-authoritative content
+
+- Adds versioned decorative and gameplay classification channels.
+- Generates deterministic decorative candidates with separate `decor-` identifiers.
+- Rejects decorative collision, harvesting, ownership, and gameplay resource claims.
+- Keeps decorative generation outside authoritative gameplay SQL.
+- Preserves deterministic Map generation, resource layouts, semantic manifests, and Map isolation.
+- Regression gate: 9 classification, 11 generator, 9 resource, 10 manifest, and 6 isolation tests passed.
+- Implementation is tested; Git commit and push are still pending.
 
 ## 2026-12-08
 
@@ -436,7 +448,7 @@ Core engineering principles:
 
 | Work ID | Owner | Work | Reserved Files / Modules | Start | Estimate | Reservation Expiry | Status | Notes |
 |---|---|---|---|---|---|---|---|---|
-| CONTENT-004 | Unassigned | Decorative vs gameplay asset separation | `digit_world/core.py`, content classification contracts, related tests | - | 2–4 hours | - | READY | Keep decorative data outside gameplay SQL and authoritative collision rules |
+| CITY-001 | Unassigned | 32 × 32 spatial cells | `digit_world/core.py`, spatial-cell contracts, related tests | - | 2–4 hours | - | READY | Define cell contract and Red Tests before implementation |
 
 ## Work Reservation Rules
 
@@ -531,12 +543,11 @@ Appearance Migration
 
 1. Compare the current commit with `db18c42`.
 2. Read the Active Work table in Section 5.
-3. If no developer owns the task, claim `CONTENT-004`.
+3. If no developer owns the task, claim `CITY-001`.
 4. Inspect the current source before creating Red Tests.
-5. `CONTENT-004` is decorative/gameplay separation and limited to:
-   - Classify generated content as decorative or gameplay-authoritative.
-   - Keep decorative placement out of gameplay collision, harvesting, ownership, and SQL authority.
-   - Keep gameplay-affecting objects in validated authoritative records.
-   - Preserve semantic manifests, deterministic generation, and committed resource layouts.
-   - Do not combine city zoning or client rendering implementation in this task.
+5. `CITY-001` is spatial-cell contract work and limited to:
+   - Define the 32 by 32 spatial-cell grid and Map boundaries.
+   - Add Red Tests before changing gameplay production code.
+   - Preserve Map, resource, and decorative classification contracts.
+   - Do not combine city zoning or client rendering in this task.
 6. Update this document after a successful push.

@@ -482,6 +482,92 @@ class World(ResourceMixin, EnergyMixin, CombatMixin, SocialMixin, AccountMixin):
             'layout_version':candidate['layout_version'],
         }
 
+    def _generate_decorative_candidates(
+        self, map_seed, template_id, generation_version,
+        decorative_variant='default',
+    ):
+        if template_id!='starter_field_v1':
+            raise ValueError('Unsupported Map template')
+        if generation_version!=1:
+            raise ValueError('Unsupported generation version')
+        if not isinstance(map_seed,str) or not map_seed:
+            raise ValueError('Invalid Map seed')
+        if not isinstance(decorative_variant,str) or not decorative_variant:
+            raise ValueError('Invalid decorative variant')
+        result=[]
+        used=set()
+        attempt=0
+        while len(result)<8:
+            digest=hashlib.sha256(
+                (map_seed+'|'+template_id+'|decor-v1|'+decorative_variant+'|'+str(attempt)).encode('utf-8')
+            ).digest()
+            attempt+=1
+            x=float(int.from_bytes(digest[0:4],'big')%441-220)
+            y=float(int.from_bytes(digest[4:8],'big')%441-220)
+            if (x,y) in used or math.hypot(x,y)<=18:
+                continue
+            if abs(x)<=10 or abs(y)<=10:
+                continue
+            used.add((x,y))
+            result.append({
+                'candidate_id':'decor-'+str(len(result)).zfill(2),
+                'classification':'decorative',
+                'semantic_kind':('grass_patch_v1','small_rock_v1','wildflowers_v1')[digest[8]%3],
+                'x':x,
+                'y':y,
+                'collision':False,
+                'harvestable':False,
+                'ownable':False,
+            })
+        return result
+
+    def _validate_map_content_classification(self, candidate):
+        if not isinstance(candidate,dict) or candidate.get('content_contract_version')!=1:
+            raise ValueError('Unsupported content classification contract')
+        decorative=candidate.get('decorative')
+        resources=candidate.get('resources')
+        gameplay=candidate.get('gameplay')
+        if not isinstance(decorative,list) or not isinstance(resources,list):
+            raise ValueError('Invalid content classification')
+        if not isinstance(gameplay,dict) or gameplay.get('resource_candidate_ids')!=[
+            item.get('candidate_id') for item in resources if isinstance(item,dict)
+        ]:
+            raise ValueError('Invalid gameplay content index')
+        decorative_ids=set()
+        for item in decorative:
+            if not isinstance(item,dict):
+                raise ValueError('Decorative content cannot affect gameplay')
+            identifier=item.get('candidate_id')
+            if (
+                item.get('classification')!='decorative'
+                or not isinstance(identifier,str)
+                or not identifier.startswith('decor-')
+                or identifier in decorative_ids
+                or item.get('collision') is not False
+                or item.get('harvestable') is not False
+                or item.get('ownable') is not False
+                or any(key in item for key in (
+                    'owner','resource_id','yield_min','yield_max',
+                    'harvest_seconds','respawn_seconds','progress',
+                ))
+            ):
+                raise ValueError('Decorative content cannot affect gameplay')
+            decorative_ids.add(identifier)
+        resource_ids=set()
+        for item in resources:
+            if not isinstance(item,dict) or item.get('classification')!='gameplay_authoritative':
+                raise ValueError('Gameplay resource must be authoritative')
+            identifier=item.get('candidate_id')
+            if (
+                not isinstance(identifier,str)
+                or not identifier.startswith('resource-')
+                or identifier in resource_ids
+                or identifier in decorative_ids
+            ):
+                raise ValueError('Invalid gameplay resource identifier')
+            resource_ids.add(identifier)
+        return True
+
     def _generate_map_candidate(
         self,
         map_seed,
@@ -561,6 +647,7 @@ class World(ResourceMixin, EnergyMixin, CombatMixin, SocialMixin, AccountMixin):
             ]
             resources.append({
                 'candidate_id':'resource-'+str(index).zfill(2),
+                'classification':'gameplay_authoritative',
                 'item':item,
                 'x':x,
                 'y':y,
@@ -585,6 +672,11 @@ class World(ResourceMixin, EnergyMixin, CombatMixin, SocialMixin, AccountMixin):
                 'primary_routes':routes,
             },
             'resources':resources,
+            'content_contract_version':1,
+            'gameplay':{'resource_candidate_ids':[item['candidate_id'] for item in resources]},
+            'decorative':self._generate_decorative_candidates(
+                map_seed,template_id,generation_version,
+            ),
         }
 
     def _transition_map_lifecycle(self, map_id, target_status, authority='central'):

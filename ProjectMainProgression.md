@@ -5,7 +5,7 @@
 > **Last updated:** 2026-12-08  
 > **Primary branch:** `main`  
 > **Repository:** `copilotxplorer-coex/digit-world-engine`  
-> **Latest confirmed commit:** `9c5c0a7` (`Separate decorative and gameplay map content`)
+> **Latest confirmed commit:** `7ad02c7` (`Add internal spatial cell foundation`)
 
 ---
 
@@ -168,7 +168,7 @@ Core engineering principles:
 | CONTENT-003 | DONE | Semantic asset-manifest contract | CONTENT-002 | Exposes deterministic client-independent terrain, lighting, ambient, and material profiles |
 | CONTENT-004 | DONE | Decorative vs gameplay asset separation | CONTENT-003 | Decorative content remains outside authoritative gameplay SQL and collision rules |
 | CITY-001 | DONE | 32 × 32 spatial cells | MAP-011 | Internal-only 16 × 16 grid, 256 cells per Map; 23 focused tests passed |
-| CITY-002 | TODO | Build zoning masks | CITY-001 | BUILDABLE/ROAD/WARP/ARRIVAL/SPAWN/LANDMARK |
+| CITY-002 | DONE | Build zoning masks | CITY-001 | Internal-only deterministic BUILDABLE, ROAD, WARP, ARRIVAL, SPAWN, and LANDMARK zoning masks |
 | CITY-003 | TODO | Main roads and reserved City Center | CITY-002 | Main road width 12; center approximately 64 × 64 |
 | CITY-004 | TODO | Resource respawn occupancy check | CITY-002 | No respawn inside structures |
 | CITY-005 | TODO | Multi-Map cities and district metadata | MAP-013 | Core/residential/industrial/farmland districts |
@@ -228,6 +228,20 @@ Core engineering principles:
 # Section 4: Update History
 
 > Add each new entry at the top after tests, commit, and push succeed.
+
+## 2026-12-14
+
+### CITY-002 - Add internal-only zoning-mask foundation
+
+- Adds `digit_world/zoning_masks.py` and `tests/test_zoning_masks.py`.
+- Defines BUILDABLE, ROAD, WARP, ARRIVAL, SPAWN, and LANDMARK mask categories.
+- Builds a deterministic zoning grid over 256 spatial cells per Map.
+- Conservatively excludes reserved cells from BUILDABLE classification.
+- Keeps LANDMARK as a reserved category without placement in this version.
+- Keeps zoning internal to Server and Node, without SQL migration, gameplay authority changes, or Client API.
+- Focused CITY-001 and CITY-002 tests passed: 34 of 34.
+- Regression gate passed: 76 of 76 across zoning, spatial cells, movement, Map schema, and isolation.
+- Git commit and push remain pending.
 
 ## 2026-12-14
 
@@ -460,7 +474,7 @@ Core engineering principles:
 
 | Work ID | Owner | Work | Reserved Files / Modules | Start | Estimate | Reservation Expiry | Status | Notes |
 |---|---|---|---|---|---|---|---|---|
-| CITY-002 | Unassigned | Build zoning masks | `digit_world/spatial_cells.py`, zoning contract and tests | - | 2–4 hours | - | READY | Define BUILDABLE/ROAD/WARP/ARRIVAL/SPAWN/LANDMARK masks; preserve internal-only cells |
+| CITY-003 | Unassigned | Main roads and reserved City Center | `ProjectMainProgression.md`, task-specific contracts and tests | - | 2–4 hours | - | READY | Define scope and Red Tests before implementation; preserve production isolation |
 
 ## Work Reservation Rules
 
@@ -555,12 +569,11 @@ Appearance Migration
 
 1. Compare the current commit with `9c5c0a7` and inspect later CITY-001 changes.
 2. Read the Active Work table in Section 5.
-3. If no developer owns the task, claim `CITY-002`.
+3. If no developer owns the task, claim `CITY-003`.
 4. Inspect the current source before creating Red Tests.
-5. `CITY-002` is build zoning-mask contract work and limited to:
-   - Define BUILDABLE, ROAD, WARP, ARRIVAL, SPAWN, and LANDMARK masks.
-   - Keep 32 by 32 spatial cells internal to Server and Node.
-   - Add Red Tests before modifying authoritative gameplay logic.
-   - Preserve Map ownership, resource layouts, and decorative classification.
-   - Do not implement city construction, client rendering, or spatial replication.
+5. `CITY-003` is the next backlog task.
+   - Confirm the current contract and scope before implementation.
+   - Add failing tests before changing authoritative gameplay code.
+   - Preserve Server/Node internal-only cells and zoning masks.
+   - Do not combine unrelated production, client, or database changes.
 6. Update this document after a successful push.

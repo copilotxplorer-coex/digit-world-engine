@@ -5,7 +5,7 @@
 > **Last updated:** 2026-12-08  
 > **Primary branch:** `main`  
 > **Repository:** `copilotxplorer-coex/digit-world-engine`  
-> **Latest confirmed commit:** `e31f1f2` (`Add exact city center and main road reservations`)
+> **Latest confirmed commit:** `d39087f` (`Add resource respawn occupancy foundation`)
 
 ---
 
@@ -191,7 +191,9 @@ Core engineering principles:
 |---|---|---|---|---|
 | NODE-001 | TODO | Map authority lease | MAP-013 | A Map is not permanently bound to one machine |
 | NODE-002 | TODO | Region Epoch and authority version in Map operations | NODE-001 | Reject stale authority |
-| NODE-003 | TODO | Collision and terrain movement validation | CONTENT-001 | Vector and bounds checks already exist |
+| NODE-003 | TODO | Collision and terrain movement validation | CONTENT-001 | 2.5D foundation tested; production movement integration and authoritative terrain/entity definitions still pending |
+| NODE-003A | DONE | 2.5D terrain and collision foundation | NODE-003 | Pure heightfield query, circle geometry, swept path validation; 14 focused and 92 regression tests passed |
+| NODE-003B | TODO | Authoritative terrain and movement integration | NODE-003A | Integrate validated terrain, collision definitions, and timing into gameplay movement; no guessed production constants |
 | NODE-004 | TODO | Spatial replication by Map and cell | CITY-001 | Eliminate full-Map scans |
 
 ### Deferred Client Phase
@@ -230,6 +232,21 @@ Core engineering principles:
 # Section 4: Update History
 
 > Add each new entry at the top after tests, commit, and push succeed.
+
+## 2026-12-14
+
+### NODE-003A - Add isolated 2.5D terrain and collision foundation
+
+- Adds `digit_world/terrain_collision.py` and `tests/test_node003_terrain_collision_contract.py`.
+- Defines read-only authoritative heightfield queries with bilinear interpolation.
+- Validates explicit circle collision geometry, Map isolation, terrain walkability, slope, and swept movement paths.
+- Uses caller-supplied collision radii and movement rules; fixture values are not production defaults.
+- Keeps CLI, 2D, and 3D clients on the same proposed 2.5D gameplay contract.
+- Focused NODE-003A tests passed: 14 of 14.
+- Regression tests passed: 92 of 92 across terrain/collision, movement bounds, Map schema, spatial cells, and occupancy.
+- Production movement, terrain SQL, and authoritative entity definitions are not yet integrated.
+- CITY-004B remains BLOCKED; resource respawn enforcement is not enabled.
+- Git commit and push remain pending; latest confirmed commit is `d39087f`.
 
 ## 2026-12-14
 
@@ -504,7 +521,7 @@ Core engineering principles:
 
 | Work ID | Owner | Work | Reserved Files / Modules | Start | Estimate | Reservation Expiry | Status | Notes |
 |---|---|---|---|---|---|---|---|---|
-| NODE-003 | Unassigned | Collision and Terrain Movement Validation | `digit_world/core.py`, collision contracts and related tests | - | 2–4 hours | - | READY | READY: define authoritative collision geometry first; CITY-004B remains blocked |
+| NODE-003B | Unassigned | Authoritative terrain and movement integration | `digit_world/core.py`, terrain/collision definitions, movement regression tests | - | 2–4 hours | - | READY | READY for contract and Red Tests; do not enable CITY-004B until authoritative collision integration is validated |
 
 ## Work Reservation Rules
 
@@ -599,11 +616,12 @@ Appearance Migration
 
 1. Compare the current commit with `9c5c0a7` and inspect later CITY-001 changes.
 2. Read the Active Work table in Section 5.
-3. If no developer owns the task, claim `NODE-003`.
+3. If no developer owns the task, claim `NODE-003B`.
 4. Inspect the current source before creating Red Tests.
-5. `NODE-003` must define authoritative collision geometry before CITY-004B enforcement.
-   - Define validated player, gameplay-object, and resource collision shapes.
-   - Keep Map isolation and Server/Node authority explicit.
-   - Keep CITY-004A read-only and do not enable respawn blocking.
-   - Add Red Tests before changing gameplay state.
+5. `NODE-003B` is authoritative terrain and movement integration work.
+   - Connect terrain height, walkability, collision geometry, and movement timing to the authoritative gameplay path.
+   - Define real entity collision radii and terrain rulesets before enabling enforcement.
+   - Preserve shared 2.5D gameplay parity for CLI, 2D, and 3D clients.
+   - Keep CITY-004B respawn enforcement BLOCKED until the collision integration is validated.
+   - Add Red Tests before modifying production movement.
 6. Update this document after a successful push.

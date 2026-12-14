@@ -679,6 +679,86 @@ class World(ResourceMixin, EnergyMixin, CombatMixin, SocialMixin, AccountMixin):
             ),
         }
 
+    def _load_authoritative_collision_definition(self, map_id, entity_type, entity_id):
+        if (not isinstance(map_id,str) or not map_id
+                or entity_type not in ('player','object','resource')
+                or not isinstance(entity_id,str) or not entity_id):
+            raise ValueError('Authoritative collision unavailable')
+        key='collision:entity:'+json.dumps(
+            [map_id,entity_type,entity_id],separators=(',',':'),ensure_ascii=True,
+        )
+        row=self.db.execute('SELECT value FROM metadata WHERE key=?',(key,)).fetchone()
+        if row is None:
+            raise ValueError('Authoritative collision unavailable')
+        try:
+            payload=json.loads(row['value'])
+            if (not isinstance(payload,dict)
+                    or payload.get('map_id')!=map_id
+                    or payload.get('entity_type')!=entity_type
+                    or payload.get('entity_id')!=entity_id
+                    or payload.get('collision_version')!=1
+                    or set(payload)!={'collision_version','map_id','entity_type','entity_id','geometry'}):
+                raise ValueError('Invalid committed collision definition')
+            from .terrain_collision import validate_collision_shape
+            validate_collision_shape(payload['geometry'])
+        except (TypeError,ValueError,KeyError) as exc:
+            raise ValueError('Invalid committed collision definition') from exc
+        return payload
+
+    def _commit_authoritative_collision_definition(self, payload, authority='central'):
+        if authority!='central':
+            raise ValueError('Central authority required')
+        if not isinstance(payload,dict) or set(payload)!={
+            'collision_version','map_id','entity_type','entity_id','geometry'
+        }:
+            raise ValueError('Invalid collision definition fields')
+        map_id=payload['map_id']
+        entity_type=payload['entity_type']
+        entity_id=payload['entity_id']
+        if not isinstance(map_id,str) or not map_id:
+            raise ValueError('Map not found')
+        if not self.db.execute('SELECT 1 FROM maps WHERE map_id=?',(map_id,)).fetchone():
+            raise ValueError('Map not found')
+        if entity_type not in ('player','object','resource'):
+            raise ValueError('Unsupported collision entity type')
+        if not isinstance(entity_id,str) or not entity_id:
+            raise ValueError('Invalid collision entity ID')
+        if type(payload['collision_version']) is not int or payload['collision_version']!=1:
+            raise ValueError('Unsupported collision version')
+        from .terrain_collision import validate_collision_shape
+        validate_collision_shape(payload['geometry'])
+        canonical=json.dumps(payload,sort_keys=True,separators=(',',':'),allow_nan=False)
+        key='collision:entity:'+json.dumps(
+            [map_id,entity_type,entity_id],separators=(',',':'),ensure_ascii=True,
+        )
+        result={
+            'map_id':map_id,
+            'entity_type':entity_type,
+            'entity_id':entity_id,
+            'collision_version':1,
+            'status':'COMMITTED',
+        }
+        savepoint='collision_definition_commit'
+        self.db.execute('SAVEPOINT '+savepoint)
+        try:
+            existing=self.db.execute('SELECT value FROM metadata WHERE key=?',(key,)).fetchone()
+            if existing is not None:
+                try:
+                    previous=json.loads(existing['value'])
+                except (TypeError,ValueError) as exc:
+                    raise ValueError('Collision definition conflict') from exc
+                if previous!=json.loads(canonical):
+                    raise ValueError('Collision definition conflict')
+            else:
+                self.db.execute('INSERT INTO metadata(key,value) VALUES(?,?)',(key,canonical))
+            self.db.execute('RELEASE SAVEPOINT '+savepoint)
+        except Exception:
+            self.db.execute('ROLLBACK TO SAVEPOINT '+savepoint)
+            self.db.execute('RELEASE SAVEPOINT '+savepoint)
+            raise
+        self.db.commit()
+        return result
+
     def _load_authoritative_map_terrain(self, map_id):
         row=self.db.execute(
             'SELECT value FROM metadata WHERE key=?',

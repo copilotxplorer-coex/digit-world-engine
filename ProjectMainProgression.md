@@ -5,7 +5,7 @@
 > **Last updated:** 2026-12-08  
 > **Primary branch:** `main`  
 > **Repository:** `copilotxplorer-coex/digit-world-engine`  
-> **Latest confirmed commit:** `c62e8a1` (`Add 2.5D terrain and collision foundation`)
+> **Latest confirmed commit:** `e9a3954` (`Add authoritative per map terrain storage`)
 
 ---
 
@@ -195,7 +195,7 @@ Core engineering principles:
 | NODE-003A | DONE | 2.5D terrain and collision foundation | NODE-003 | Pure heightfield query, circle geometry, swept path validation; 14 focused and 92 regression tests passed |
 | NODE-003B | TODO | Authoritative terrain and movement integration | NODE-003A | Terrain storage tested; authoritative collision definitions and production movement integration remain pending |
 | NODE-003B.1 | DONE | Authoritative per-Map terrain storage | NODE-003A | Central-only, persistent, idempotent terrain contracts; 11 focused and 61 regression tests passed |
-| NODE-003B.2 | TODO | Authoritative collision definitions | NODE-003B.1 | Define validated player, object, and resource collision geometry without guessed radii |
+| NODE-003B.2 | DONE | Authoritative collision definitions | NODE-003B.1 | Central-authoritative versioned circle definitions for player, object, and resource; 12 focused and 92 regression tests passed |
 | NODE-003B.3 | TODO | Production movement integration | NODE-003B.2 | Integrate terrain, collision, timing, Runtime and Local movement with rollback gates |
 | NODE-004 | TODO | Spatial replication by Map and cell | CITY-001 | Eliminate full-Map scans |
 
@@ -235,6 +235,21 @@ Core engineering principles:
 # Section 4: Update History
 
 > Add each new entry at the top after tests, commit, and push succeed.
+
+## 2026-12-14
+
+### NODE-003B.2 - Add authoritative collision definitions
+
+- Adds `_commit_authoritative_collision_definition` and `_load_authoritative_collision_definition` to World.
+- Stores explicit version-1 circle geometry in Map-scoped, entity-type-scoped SQLite metadata.
+- Supports player, object, and resource definitions without assigning default collision radii.
+- Requires Central authority, validates geometry, and fails closed when a definition is missing.
+- Provides idempotent retries, conflict detection, persistence, and SQLite savepoint rollback.
+- Focused collision-definition tests passed: 12 of 12.
+- Regression tests passed: 92 of 92 across collision definitions, terrain storage, terrain/collision foundation, occupancy, Map schema, and movement bounds.
+- Production movement integration remains TODO under NODE-003B.3; NODE-003B and NODE-003 are not DONE.
+- CITY-004B remains BLOCKED; resource respawn enforcement is not enabled.
+- Git commit and push remain pending; latest confirmed commit is `e9a3954`.
 
 ## 2026-12-14
 
@@ -537,7 +552,7 @@ Core engineering principles:
 
 | Work ID | Owner | Work | Reserved Files / Modules | Start | Estimate | Reservation Expiry | Status | Notes |
 |---|---|---|---|---|---|---|---|---|
-| NODE-003B.2 | Unassigned | Authoritative collision definitions | `digit_world/terrain_collision.py`, entity collision contracts and tests | - | 2–4 hours | - | READY | READY for contract and Red Tests; no guessed production radii; CITY-004B remains blocked |
+| NODE-003B.3 | Unassigned | Production movement integration | `digit_world/core.py`, terrain/collision readiness and movement regression tests | - | 2–4 hours | - | READY | READY for Red Tests and readiness gates; preserve existing movement until authoritative collision data is complete; CITY-004B remains blocked |
 
 ## Work Reservation Rules
 
@@ -632,12 +647,12 @@ Appearance Migration
 
 1. Compare the current commit with `9c5c0a7` and inspect later CITY-001 changes.
 2. Read the Active Work table in Section 5.
-3. If no developer owns the task, claim `NODE-003B.2`.
+3. If no developer owns the task, claim `NODE-003B.3`.
 4. Inspect the current source before creating Red Tests.
-5. `NODE-003B.2` is authoritative collision-definition work.
-   - Define versioned player, gameplay-object, and resource collision geometry.
-   - Reject missing or unsupported collision data; do not assume test fixture radii.
-   - Preserve Map isolation, shared 2.5D gameplay, and authoritative Server/Node validation.
-   - Keep production movement integration under NODE-003B.3.
-   - Keep CITY-004B respawn enforcement BLOCKED until validated integration.
+5. `NODE-003B.3` is production movement integration work.
+   - Verify authoritative terrain and collision data readiness before enabling movement validation.
+   - Apply the same validation to Runtime and Local movement paths without bypassing cooldowns or Map ownership.
+   - Preserve player position, actor timing, and Warp rearm state when movement is rejected.
+   - Keep CLI, 2D, and 3D gameplay rules identical and keep CITY-004B respawn enforcement BLOCKED.
+   - Add Red Tests before modifying production movement.
 6. Update this document after a successful push.

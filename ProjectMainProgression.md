@@ -5,7 +5,7 @@
 > **Last updated:** 2026-12-08  
 > **Primary branch:** `main`  
 > **Repository:** `copilotxplorer-coex/digit-world-engine`  
-> **Latest confirmed commit:** `7ad02c7` (`Add internal spatial cell foundation`)
+> **Latest confirmed commit:** `dea478b` (`Add internal city zoning masks`)
 
 ---
 
@@ -169,7 +169,7 @@ Core engineering principles:
 | CONTENT-004 | DONE | Decorative vs gameplay asset separation | CONTENT-003 | Decorative content remains outside authoritative gameplay SQL and collision rules |
 | CITY-001 | DONE | 32 × 32 spatial cells | MAP-011 | Internal-only 16 × 16 grid, 256 cells per Map; 23 focused tests passed |
 | CITY-002 | DONE | Build zoning masks | CITY-001 | Internal-only deterministic BUILDABLE, ROAD, WARP, ARRIVAL, SPAWN, and LANDMARK zoning masks |
-| CITY-003 | TODO | Main roads and reserved City Center | CITY-002 | Main road width 12; center approximately 64 × 64 |
+| CITY-003 | DONE | Main roads and reserved City Center | CITY-002 | Exact 64 by 64 City Center, four 12-unit roads, and deterministic reserved-cell lookup |
 | CITY-004 | TODO | Resource respawn occupancy check | CITY-002 | No respawn inside structures |
 | CITY-005 | TODO | Multi-Map cities and district metadata | MAP-013 | Core/residential/industrial/farmland districts |
 
@@ -228,6 +228,20 @@ Core engineering principles:
 # Section 4: Update History
 
 > Add each new entry at the top after tests, commit, and push succeed.
+
+## 2026-12-14
+
+### CITY-003 - Add main roads and reserved City Center
+
+- Adds `digit_world/city_roads.py` and `tests/test_city_main_roads.py`.
+- Reserves an exact 64 by 64 City Center from -32 to 32 on both axes.
+- Defines four connected 12-unit-wide main roads extending to Warp coordinates at plus or minus 248.
+- Uses exact point and full-footprint geometry; touching a reserved boundary counts as intersection.
+- Provides a deterministic reserved-cell index without treating entire zoning cells as construction restrictions.
+- Keeps the contract Server/Node internal-only, read-only, and independent of Gameplay SQL, collision, ownership, and Client API.
+- CITY-003 focused tests passed: 13 of 13.
+- Regression gate passed: 89 of 89 across City roads, zoning, spatial cells, movement, Map schema, and isolation.
+- Git commit and push remain pending; the latest confirmed commit is `dea478b`.
 
 ## 2026-12-14
 
@@ -474,7 +488,7 @@ Core engineering principles:
 
 | Work ID | Owner | Work | Reserved Files / Modules | Start | Estimate | Reservation Expiry | Status | Notes |
 |---|---|---|---|---|---|---|---|---|
-| CITY-003 | Unassigned | Main roads and reserved City Center | `ProjectMainProgression.md`, task-specific contracts and tests | - | 2–4 hours | - | READY | Define scope and Red Tests before implementation; preserve production isolation |
+| CITY-004 | Unassigned | Resource respawn occupancy check | `ProjectMainProgression.md`, relevant contracts and tests | - | 2–4 hours | - | READY | Confirm scope and add Red Tests before implementation; preserve production isolation |
 
 ## Work Reservation Rules
 
@@ -569,11 +583,11 @@ Appearance Migration
 
 1. Compare the current commit with `9c5c0a7` and inspect later CITY-001 changes.
 2. Read the Active Work table in Section 5.
-3. If no developer owns the task, claim `CITY-003`.
+3. If no developer owns the task, claim `CITY-004`.
 4. Inspect the current source before creating Red Tests.
-5. `CITY-003` is the next backlog task.
-   - Confirm the current contract and scope before implementation.
-   - Add failing tests before changing authoritative gameplay code.
-   - Preserve Server/Node internal-only cells and zoning masks.
-   - Do not combine unrelated production, client, or database changes.
+5. `CITY-004` is the next backlog task.
+   - Confirm its authoritative contract and scope before implementation.
+   - Add Red Tests before changing gameplay production code.
+   - Preserve exact City Center and road reservations, zoning, and internal-only spatial cells.
+   - Do not combine unrelated database, Node authority, or client changes.
 6. Update this document after a successful push.

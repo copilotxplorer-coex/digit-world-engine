@@ -5,7 +5,7 @@
 > **Last updated:** 2026-12-08  
 > **Primary branch:** `main`  
 > **Repository:** `copilotxplorer-coex/digit-world-engine`  
-> **Latest confirmed commit:** `66f3466` (`Add semantic map asset manifest`)
+> **Latest confirmed commit:** `9c5c0a7` (`Separate decorative and gameplay map content`)
 
 ---
 
@@ -167,7 +167,7 @@ Core engineering principles:
 | CONTENT-002 | DONE | Per-Map resource layout | CONTENT-001 | Commits deterministic resource nodes atomically while preserving SQL runtime state on retry |
 | CONTENT-003 | DONE | Semantic asset-manifest contract | CONTENT-002 | Exposes deterministic client-independent terrain, lighting, ambient, and material profiles |
 | CONTENT-004 | DONE | Decorative vs gameplay asset separation | CONTENT-003 | Decorative content remains outside authoritative gameplay SQL and collision rules |
-| CITY-001 | TODO | 32 × 32 spatial cells | MAP-011 | 16 × 16 cells per Map |
+| CITY-001 | DONE | 32 × 32 spatial cells | MAP-011 | Internal-only 16 × 16 grid, 256 cells per Map; 23 focused tests passed |
 | CITY-002 | TODO | Build zoning masks | CITY-001 | BUILDABLE/ROAD/WARP/ARRIVAL/SPAWN/LANDMARK |
 | CITY-003 | TODO | Main roads and reserved City Center | CITY-002 | Main road width 12; center approximately 64 × 64 |
 | CITY-004 | TODO | Resource respawn occupancy check | CITY-002 | No respawn inside structures |
@@ -228,6 +228,18 @@ Core engineering principles:
 # Section 4: Update History
 
 > Add each new entry at the top after tests, commit, and push succeed.
+
+## 2026-12-14
+
+### CITY-001 - Add internal-only 32 by 32 spatial-cell foundation
+
+- Adds `digit_world/spatial_cells.py` with Map-local cell lookup, deterministic IDs, bounds, and neighboring-cell queries.
+- Divides each centered 512 by 512 Map into a 16 by 16 grid of 256 cells.
+- Keeps spatial cells internal to Server and Node; no Client API, SQL migration, or separate Cell authority.
+- Validates strict movement boundaries and half-open mathematical cell boundaries.
+- Focused unit tests passed: 23 of 23.
+- Regression tests passed: 65 of 65 across spatial cells, movement bounds, Map schema, and Map query isolation.
+- Staged file whitespace checks passed; Git commit and push remain pending.
 
 ## 2026-12-12
 
@@ -448,7 +460,7 @@ Core engineering principles:
 
 | Work ID | Owner | Work | Reserved Files / Modules | Start | Estimate | Reservation Expiry | Status | Notes |
 |---|---|---|---|---|---|---|---|---|
-| CITY-001 | Unassigned | 32 × 32 spatial cells | `digit_world/core.py`, spatial-cell contracts, related tests | - | 2–4 hours | - | READY | Define cell contract and Red Tests before implementation |
+| CITY-002 | Unassigned | Build zoning masks | `digit_world/spatial_cells.py`, zoning contract and tests | - | 2–4 hours | - | READY | Define BUILDABLE/ROAD/WARP/ARRIVAL/SPAWN/LANDMARK masks; preserve internal-only cells |
 
 ## Work Reservation Rules
 
@@ -541,13 +553,14 @@ Appearance Migration
 
 # New Session Start
 
-1. Compare the current commit with `db18c42`.
+1. Compare the current commit with `9c5c0a7` and inspect later CITY-001 changes.
 2. Read the Active Work table in Section 5.
-3. If no developer owns the task, claim `CITY-001`.
+3. If no developer owns the task, claim `CITY-002`.
 4. Inspect the current source before creating Red Tests.
-5. `CITY-001` is spatial-cell contract work and limited to:
-   - Define the 32 by 32 spatial-cell grid and Map boundaries.
-   - Add Red Tests before changing gameplay production code.
-   - Preserve Map, resource, and decorative classification contracts.
-   - Do not combine city zoning or client rendering in this task.
+5. `CITY-002` is build zoning-mask contract work and limited to:
+   - Define BUILDABLE, ROAD, WARP, ARRIVAL, SPAWN, and LANDMARK masks.
+   - Keep 32 by 32 spatial cells internal to Server and Node.
+   - Add Red Tests before modifying authoritative gameplay logic.
+   - Preserve Map ownership, resource layouts, and decorative classification.
+   - Do not implement city construction, client rendering, or spatial replication.
 6. Update this document after a successful push.

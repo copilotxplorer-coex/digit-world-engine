@@ -679,6 +679,69 @@ class World(ResourceMixin, EnergyMixin, CombatMixin, SocialMixin, AccountMixin):
             ),
         }
 
+    def _load_authoritative_map_terrain(self, map_id):
+        row=self.db.execute(
+            'SELECT value FROM metadata WHERE key=?',
+            ('terrain:map:'+map_id,),
+        ).fetchone()
+        if row is None:
+            raise ValueError('Authoritative terrain unavailable')
+        try:
+            payload=json.loads(row['value'])
+        except (TypeError,ValueError) as exc:
+            raise ValueError('Invalid committed terrain contract') from exc
+        if not isinstance(payload,dict) or payload.get('map_id')!=map_id:
+            raise ValueError('Invalid committed terrain contract')
+        from .terrain_collision import _terrain
+        try:
+            _terrain(payload)
+        except (TypeError,ValueError) as exc:
+            raise ValueError('Invalid committed terrain contract') from exc
+        return payload
+
+    def _commit_authoritative_map_terrain(self, map_id, payload, authority='central'):
+        if authority!='central':
+            raise ValueError('Central authority required')
+        if not isinstance(map_id,str) or not map_id:
+            raise ValueError('Map not found')
+        if not self.db.execute('SELECT 1 FROM maps WHERE map_id=?',(map_id,)).fetchone():
+            raise ValueError('Map not found')
+        if not isinstance(payload,dict) or payload.get('map_id')!=map_id:
+            raise ValueError('Terrain Map mismatch')
+        from .terrain_collision import _terrain
+        _terrain(payload)
+        if set(payload)!={'terrain_version','map_id','bounds','heightfield','walkable'}:
+            raise ValueError('Invalid terrain contract fields')
+        bounds=payload['bounds']
+        if tuple(bounds)!=(-256.0,-256.0,256.0,256.0):
+            raise ValueError('Unsupported Map terrain bounds')
+        canonical=json.dumps(payload,sort_keys=True,separators=(',',':'),allow_nan=False)
+        key='terrain:map:'+map_id
+        receipt={
+            'map_id':map_id,
+            'terrain_version':1,
+            'status':'COMMITTED',
+        }
+        self.db.execute('SAVEPOINT terrain_contract_commit')
+        try:
+            existing=self.db.execute(
+                'SELECT value FROM metadata WHERE key=?',(key,),
+            ).fetchone()
+            if existing is not None:
+                if json.loads(existing['value'])!=json.loads(canonical):
+                    raise ValueError('Terrain contract conflict')
+            else:
+                self.db.execute(
+                    'INSERT INTO metadata(key,value) VALUES(?,?)',(key,canonical),
+                )
+            self.db.execute('RELEASE SAVEPOINT terrain_contract_commit')
+        except Exception:
+            self.db.execute('ROLLBACK TO SAVEPOINT terrain_contract_commit')
+            self.db.execute('RELEASE SAVEPOINT terrain_contract_commit')
+            raise
+        self.db.commit()
+        return receipt
+
     def _transition_map_lifecycle(self, map_id, target_status, authority='central'):
         if authority!='central':
             raise ValueError('Central authority required')

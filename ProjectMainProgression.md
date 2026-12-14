@@ -5,7 +5,7 @@
 > **Last updated:** 2026-12-08  
 > **Primary branch:** `main`  
 > **Repository:** `copilotxplorer-coex/digit-world-engine`  
-> **Latest confirmed commit:** `dea478b` (`Add internal city zoning masks`)
+> **Latest confirmed commit:** `e31f1f2` (`Add exact city center and main road reservations`)
 
 ---
 
@@ -170,7 +170,9 @@ Core engineering principles:
 | CITY-001 | DONE | 32 × 32 spatial cells | MAP-011 | Internal-only 16 × 16 grid, 256 cells per Map; 23 focused tests passed |
 | CITY-002 | DONE | Build zoning masks | CITY-001 | Internal-only deterministic BUILDABLE, ROAD, WARP, ARRIVAL, SPAWN, and LANDMARK zoning masks |
 | CITY-003 | DONE | Main roads and reserved City Center | CITY-002 | Exact 64 by 64 City Center, four 12-unit roads, and deterministic reserved-cell lookup |
-| CITY-004 | TODO | Resource respawn occupancy check | CITY-002 | No respawn inside structures |
+| CITY-004 | TODO | Resource respawn occupancy check | CITY-002 | Foundation implemented; enforcement remains blocked until NODE-003 authoritative collision geometry is available |
+| CITY-004A | DONE | Resource respawn occupancy foundation | CITY-003 | Read-only CLEAR/OCCUPIED/UNKNOWN; 19 focused and 55 regression tests passed |
+| CITY-004B | BLOCKED | Resource respawn occupancy enforcement | CITY-004A, NODE-003 | Requires authoritative player, object, and resource collision geometry; do not enable respawn blocking |
 | CITY-005 | TODO | Multi-Map cities and district metadata | MAP-013 | Core/residential/industrial/farmland districts |
 
 ### Character Status
@@ -228,6 +230,20 @@ Core engineering principles:
 # Section 4: Update History
 
 > Add each new entry at the top after tests, commit, and push succeed.
+
+## 2026-12-14
+
+### CITY-004A - Add read-only resource occupancy foundation
+
+- Adds `digit_world/resource_occupancy.py` and `tests/test_resource_respawn_occupancy_foundation.py`.
+- Defines `CLEAR`, `OCCUPIED`, and `UNKNOWN` without assuming collision radii.
+- Uses supplied authoritative circle geometry, Map isolation, and a deterministic spatial-cell broad-phase foundation.
+- Keeps offline players and non-collidable decorative objects from blocking occupancy.
+- Does not change `depleted_until`, resource yield, reservations, SQL, or Client APIs.
+- Focused occupancy tests passed: 19 of 19.
+- Regression tests passed: 55 of 55 across occupancy, spatial cells, Map isolation, and Starter Field.
+- CITY-004B remains BLOCKED pending NODE-003 authoritative collision geometry; respawn enforcement is not enabled.
+- Git commit and push remain pending; the latest confirmed commit is `e31f1f2`.
 
 ## 2026-12-14
 
@@ -488,7 +504,7 @@ Core engineering principles:
 
 | Work ID | Owner | Work | Reserved Files / Modules | Start | Estimate | Reservation Expiry | Status | Notes |
 |---|---|---|---|---|---|---|---|---|
-| CITY-004 | Unassigned | Resource respawn occupancy check | `ProjectMainProgression.md`, relevant contracts and tests | - | 2–4 hours | - | READY | Confirm scope and add Red Tests before implementation; preserve production isolation |
+| NODE-003 | Unassigned | Collision and Terrain Movement Validation | `digit_world/core.py`, collision contracts and related tests | - | 2–4 hours | - | READY | READY: define authoritative collision geometry first; CITY-004B remains blocked |
 
 ## Work Reservation Rules
 
@@ -583,11 +599,11 @@ Appearance Migration
 
 1. Compare the current commit with `9c5c0a7` and inspect later CITY-001 changes.
 2. Read the Active Work table in Section 5.
-3. If no developer owns the task, claim `CITY-004`.
+3. If no developer owns the task, claim `NODE-003`.
 4. Inspect the current source before creating Red Tests.
-5. `CITY-004` is the next backlog task.
-   - Confirm its authoritative contract and scope before implementation.
-   - Add Red Tests before changing gameplay production code.
-   - Preserve exact City Center and road reservations, zoning, and internal-only spatial cells.
-   - Do not combine unrelated database, Node authority, or client changes.
+5. `NODE-003` must define authoritative collision geometry before CITY-004B enforcement.
+   - Define validated player, gameplay-object, and resource collision shapes.
+   - Keep Map isolation and Server/Node authority explicit.
+   - Keep CITY-004A read-only and do not enable respawn blocking.
+   - Add Red Tests before changing gameplay state.
 6. Update this document after a successful push.

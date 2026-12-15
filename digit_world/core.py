@@ -1094,6 +1094,80 @@ class World(ResourceMixin, EnergyMixin, CombatMixin, SocialMixin, AccountMixin):
         self.db.commit()
         return {'map_id': map_id, 'lease_id': payload['lease_id'], 'status': 'COMMITTED'}
 
+    def _validate_map_authority_epoch_payload(self, payload):
+        """Validate an immutable epoch record; this is not an authority grant."""
+        if not isinstance(payload, dict) or set(payload) != {
+            'record_version', 'map_id', 'region_epoch',
+            'authority_version', 'node_id', 'lease_id',
+        }:
+            raise ValueError('Invalid Map authority epoch fields')
+        for field in ('record_version', 'region_epoch', 'authority_version'):
+            value = payload[field]
+            if type(value) is not int or value <= 0:
+                raise ValueError('Invalid Map authority epoch ' + field)
+        if payload['record_version'] != 1:
+            raise ValueError('Unsupported Map authority epoch record version')
+        for field in ('map_id', 'node_id', 'lease_id'):
+            if not isinstance(payload[field], str) or not payload[field].strip():
+                raise ValueError('Invalid Map authority epoch ' + field)
+        return True
+
+    def _load_map_authority_epoch(self, map_id):
+        """Load the persisted record without granting Node gameplay rights."""
+        if not isinstance(map_id, str) or not map_id:
+            raise ValueError('Map authority epoch unavailable')
+        record = self.db.execute(
+            'SELECT value FROM metadata WHERE key=?',
+            ('authority:epoch:map:' + map_id,),
+        ).fetchone()
+        if record is None:
+            raise ValueError('Map authority epoch unavailable')
+        try:
+            payload = json.loads(record['value'])
+            self._validate_map_authority_epoch_payload(payload)
+            if payload['map_id'] != map_id:
+                raise ValueError('Map ID mismatch')
+        except (ValueError, TypeError, KeyError) as exc:
+            raise ValueError('Invalid stored Map authority epoch') from exc
+        return payload
+
+    def _commit_map_authority_epoch(self, payload, authority='central'):
+        """Central-only immutable v1 record, idempotent and conflict-safe.
+
+        NODE-002A does not advance epochs or promote Nodes. Such transitions
+        require separate fencing and conditional current-head semantics.
+        """
+        if authority != 'central':
+            raise ValueError('Central authority required')
+        self._validate_map_authority_epoch_payload(payload)
+        map_id = payload['map_id']
+        if not self.db.execute('SELECT 1 FROM maps WHERE map_id=?', (map_id,)).fetchone():
+            raise ValueError('Map not found')
+        canonical = json.dumps(payload, sort_keys=True, separators=(',', ':'), allow_nan=False)
+        key = 'authority:epoch:map:' + map_id
+        self.db.execute('SAVEPOINT node002a_epoch_commit')
+        try:
+            previous_row = self.db.execute(
+                'SELECT value FROM metadata WHERE key=?', (key,),
+            ).fetchone()
+            if previous_row is not None:
+                try:
+                    previous = json.loads(previous_row['value'])
+                except (ValueError, TypeError) as exc:
+                    raise ValueError('Map authority epoch conflict') from exc
+                if previous != json.loads(canonical):
+                    raise ValueError('Map authority epoch conflict')
+            else:
+                self.db.execute('INSERT INTO metadata(key,value) VALUES(?,?)', (key, canonical))
+            self.db.execute('RELEASE SAVEPOINT node002a_epoch_commit')
+        except Exception:
+            self.db.execute('ROLLBACK TO SAVEPOINT node002a_epoch_commit')
+            self.db.execute('RELEASE SAVEPOINT node002a_epoch_commit')
+            raise
+        self.db.commit()
+        return {'map_id': map_id, 'region_epoch': payload['region_epoch'],
+                'authority_version': payload['authority_version'], 'status': 'COMMITTED'}
+
     def _validate_current_map_authority_lease(self, map_id, node_id, lease_id, now):
         """Read-only lease identity/time validation, not a gameplay grant.
 

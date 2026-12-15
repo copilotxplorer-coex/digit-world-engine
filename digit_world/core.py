@@ -683,6 +683,59 @@ class World(ResourceMixin, EnergyMixin, CombatMixin, SocialMixin, AccountMixin):
         """NODE-003B.3B readiness phase: movement enforcement is never active."""
         return False
 
+    def _map_wide_movement_readiness(self, map_id):
+        """Read-only inventory of Map-wide movement prerequisites.
+
+        This is not an activation attestation. No authoritative movement
+        ruleset, complete entity-snapshot fencing, or dual-path activation
+        contract exists yet. Consequently this helper never reports READY.
+        """
+        if not isinstance(map_id,str) or not map_id:
+            raise ValueError('Map not found')
+        if not self.db.execute('SELECT 1 FROM maps WHERE map_id=?',(map_id,)).fetchone():
+            raise ValueError('Map not found')
+        missing=[]
+        missing_definitions=[]
+        try:
+            self._load_authoritative_map_terrain(map_id)
+        except ValueError as exc:
+            if str(exc)!='Authoritative terrain unavailable':
+                raise
+            missing.append('terrain')
+        players=self.db.execute(
+            'SELECT p.id FROM players p JOIN sessions s ON s.owner=p.id '
+            'WHERE p.map_id=? AND s.online=1 ORDER BY p.id',(map_id,),
+        ).fetchall()
+        objects=self.db.execute(
+            'SELECT id FROM objects WHERE map_id=? ORDER BY id',(map_id,),
+        ).fetchall()
+        resources=self.db.execute(
+            'SELECT id FROM resource_nodes WHERE map_id=? ORDER BY id',(map_id,),
+        ).fetchall()
+        for kind,records in (
+            ('player',players),('object',objects),('resource',resources),
+        ):
+            for record in records:
+                entity_id=record['id']
+                try:
+                    self._load_authoritative_collision_definition(
+                        map_id,kind,entity_id,
+                    )
+                except ValueError as exc:
+                    if str(exc)!='Authoritative collision unavailable':
+                        raise
+                    missing_definitions.append(kind+':'+entity_id)
+        missing.extend(('movement_rules','movement_paths','map_authority_attestation'))
+        if missing_definitions:
+            missing.append('map_wide_collision')
+        return {
+            'map_id':map_id,
+            'ready':False,
+            'missing':missing,
+            'missing_definitions':missing_definitions,
+            'enforcement_enabled':False,
+        }
+
     def _movement_enforcement_readiness(self, map_id, player_id):
         """Read-only readiness report, not permission to enable enforcement.
 

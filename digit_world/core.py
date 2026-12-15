@@ -1168,6 +1168,45 @@ class World(ResourceMixin, EnergyMixin, CombatMixin, SocialMixin, AccountMixin):
         return {'map_id': map_id, 'region_epoch': payload['region_epoch'],
                 'authority_version': payload['authority_version'], 'status': 'COMMITTED'}
 
+    def _validate_map_authority_fencing(self, map_id, node_id, lease_id,
+                                        region_epoch, authority_version, now):
+        """Read-only equality/time fencing, never a gameplay authority grant.
+
+        Immutable NODE-002A records do not prove a trusted current head.
+        NODE-002C must add conditional current-head checks at gameplay commit.
+        """
+        import math
+        if (not isinstance(map_id, str) or not map_id
+                or not isinstance(node_id, str) or not node_id
+                or not isinstance(lease_id, str) or not lease_id
+                or type(region_epoch) is not int or region_epoch <= 0
+                or type(authority_version) is not int or authority_version <= 0
+                or isinstance(now, bool) or not isinstance(now, (int, float))
+                or not math.isfinite(now)):
+            raise ValueError('Map authority fencing rejected')
+        # Missing authoritative records must fail closed, never fall back to
+        # request-provided identity or version values.
+        lease = self._load_map_authority_lease(map_id)
+        epoch = self._load_map_authority_epoch(map_id)
+        if (lease['map_id'] != map_id or epoch['map_id'] != map_id
+                or lease['node_id'] != epoch['node_id']
+                or lease['lease_id'] != epoch['lease_id']
+                or node_id != lease['node_id']
+                or lease_id != lease['lease_id']
+                or region_epoch != epoch['region_epoch']
+                or authority_version != epoch['authority_version']
+                or not (lease['issued_at'] <= now < lease['expires_at'])):
+            raise ValueError('Map authority fencing rejected')
+        return {
+            'map_id': map_id,
+            'node_id': node_id,
+            'lease_id': lease_id,
+            'region_epoch': region_epoch,
+            'authority_version': authority_version,
+            'authorized': False,
+            'missing': ['trusted_current_authority', 'gameplay_commit_fencing'],
+        }
+
     def _validate_current_map_authority_lease(self, map_id, node_id, lease_id, now):
         """Read-only lease identity/time validation, not a gameplay grant.
 

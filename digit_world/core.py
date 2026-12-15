@@ -1024,6 +1024,90 @@ class World(ResourceMixin, EnergyMixin, CombatMixin, SocialMixin, AccountMixin):
         self.db.commit()
         return result
 
+    def _validate_map_authority_lease_payload(self, payload):
+        """Validate an explicit Central lease record, not current authority."""
+        import math
+        if not isinstance(payload, dict) or set(payload) != {
+            'lease_version', 'map_id', 'node_id', 'lease_id',
+            'issued_at', 'expires_at',
+        }:
+            raise ValueError('Invalid Map authority lease fields')
+        if type(payload['lease_version']) is not int or payload['lease_version'] != 1:
+            raise ValueError('Unsupported Map authority lease version')
+        for name in ('map_id', 'node_id', 'lease_id'):
+            if not isinstance(payload[name], str) or not payload[name].strip():
+                raise ValueError('Invalid Map authority lease ' + name)
+        for name in ('issued_at', 'expires_at'):
+            value = payload[name]
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+                raise ValueError('Invalid Map authority lease ' + name)
+        if payload['expires_at'] <= payload['issued_at']:
+            raise ValueError('Invalid Map authority lease lifetime')
+        return True
+
+    def _load_map_authority_lease(self, map_id):
+        """Read the stored lease; never treat storage as a trusted grant."""
+        if not isinstance(map_id, str) or not map_id:
+            raise ValueError('Map authority lease unavailable')
+        record = self.db.execute(
+            'SELECT value FROM metadata WHERE key=?',
+            ('authority:lease:map:' + map_id,),
+        ).fetchone()
+        if record is None:
+            raise ValueError('Map authority lease unavailable')
+        try:
+            payload = json.loads(record['value'])
+            self._validate_map_authority_lease_payload(payload)
+            if payload['map_id'] != map_id:
+                raise ValueError('Map mismatch')
+        except (ValueError, TypeError, KeyError) as exc:
+            raise ValueError('Invalid stored Map authority lease') from exc
+        return payload
+
+    def _commit_map_authority_lease(self, payload, authority='central'):
+        """Store one immutable Map lease with idempotent Central-only commit."""
+        if authority != 'central':
+            raise ValueError('Central authority required')
+        self._validate_map_authority_lease_payload(payload)
+        map_id = payload['map_id']
+        if not self.db.execute('SELECT 1 FROM maps WHERE map_id=?', (map_id,)).fetchone():
+            raise ValueError('Map not found')
+        canonical = json.dumps(payload, sort_keys=True, separators=(',', ':'), allow_nan=False)
+        key = 'authority:lease:map:' + map_id
+        self.db.execute('SAVEPOINT node001a_lease_commit')
+        try:
+            existing = self.db.execute('SELECT value FROM metadata WHERE key=?', (key,)).fetchone()
+            if existing is not None:
+                try:
+                    previous = json.loads(existing['value'])
+                except (TypeError, ValueError) as exc:
+                    raise ValueError('Map authority lease conflict') from exc
+                if previous != json.loads(canonical):
+                    raise ValueError('Map authority lease conflict')
+            else:
+                self.db.execute('INSERT INTO metadata(key,value) VALUES(?,?)', (key, canonical))
+            self.db.execute('RELEASE SAVEPOINT node001a_lease_commit')
+        except Exception:
+            self.db.execute('ROLLBACK TO SAVEPOINT node001a_lease_commit')
+            self.db.execute('RELEASE SAVEPOINT node001a_lease_commit')
+            raise
+        self.db.commit()
+        return {'map_id': map_id, 'lease_id': payload['lease_id'], 'status': 'COMMITTED'}
+
+    def _map_authority_lease_readiness(self, map_id, now):
+        """Fail closed: time validity alone cannot establish trusted authority."""
+        import math
+        if isinstance(now, bool) or not isinstance(now, (int, float)) or not math.isfinite(now):
+            raise ValueError('Invalid lease evaluation time')
+        payload = self._load_map_authority_lease(map_id)
+        return {
+            'map_id': map_id,
+            'lease_id': payload['lease_id'],
+            'ready': False,
+            'expired': now >= payload['expires_at'],
+            'missing': ['trusted_central_authority', 'epoch_fencing'],
+        }
+
     def _load_authoritative_map_terrain(self, map_id):
         row=self.db.execute(
             'SELECT value FROM metadata WHERE key=?',

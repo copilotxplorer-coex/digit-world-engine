@@ -2,10 +2,10 @@
 
 > Canonical handoff document for starting a new session, coordinating multiple developers, tracking the backlog, and recording every completed project update.
 >
-> **Last updated:** 2026-12-08  
+> **Last updated:** 2026-12-15
 > **Primary branch:** `main`  
 > **Repository:** `copilotxplorer-coex/digit-world-engine`  
-> **Latest confirmed commit:** `c267b78` (`Add authoritative movement ruleset storage`)
+> **Latest confirmed commit:** `f61eb5d` (HEAD before NODE-001A commit)
 
 ---
 
@@ -189,7 +189,9 @@ Core engineering principles:
 
 | ID | Status | Work | Dependency | Scope / Constraint |
 |---|---|---|---|---|
-| NODE-001 | TODO | Map authority lease | MAP-013 | A Map is not permanently bound to one machine |
+| NODE-001 | TODO | Map authority lease | MAP-013 | Lease storage foundation tested; trusted issuance, renewal, revocation and NODE-002 fencing remain pending |
+| NODE-001A | DONE | Map authority lease storage foundation | NODE-001 | Central-only immutable lease record, validation and read-only readiness; 19 focused / 160 regression tests passed |
+| NODE-001B | TODO | Trusted Map authority lifecycle and lease enforcement | NODE-001A, NODE-002 | Current authority verification, epoch fencing, renewal, expiry and revocation; no Node grant yet |
 | NODE-002 | TODO | Region Epoch and authority version in Map operations | NODE-001 | Reject stale authority |
 | NODE-003 | TODO | Collision and terrain movement validation | CONTENT-001 | 2.5D foundation tested; production movement integration and authoritative terrain/entity definitions still pending |
 | NODE-003A | DONE | 2.5D terrain and collision foundation | NODE-003 | Pure heightfield query, circle geometry, swept path validation; 14 focused and 92 regression tests passed |
@@ -252,6 +254,18 @@ Core engineering principles:
 
 
 
+
+
+
+### NODE-001A - Map authority lease storage foundation (tested, not yet committed)
+
+- Added `_validate_map_authority_lease_payload`, `_commit_map_authority_lease`, `_load_map_authority_lease`, and `_map_authority_lease_readiness` to `World`.
+- Version-1 Map-scoped lease records are Central-only, persisted in SQLite metadata, validated for finite issue/expiry times, and immutable under conflicting retries.
+- Missing and expired leases fail closed. Storage alone does not confer trusted Node authority.
+- Focused NODE-001A tests: 19/19 passed. Regression gates: 160/160 passed across 13 suites.
+- `git diff --check` passed. NODE-001B and NODE-002 remain TODO.
+- Movement enforcement remains DISABLED; CITY-004B remains BLOCKED.
+- No commit or push for NODE-001A yet. Baseline HEAD: `f61eb5d`.
 
 
 ### NODE-003B.3B.2B.2A - Add read-only movement authority attestation validation
@@ -635,7 +649,7 @@ Core engineering principles:
 
 | Work ID | Owner | Work | Reserved Files / Modules | Start | Estimate | Reservation Expiry | Status | Notes |
 |---|---|---|---|---|---|---|---|---|
-| NODE-001 | Unassigned | Map authority lease foundation | `ProjectMainProgression.md`, Central/Node authority contracts and tests | - | 2–4 hours | - | READY | READY for contract and Red Tests; trusted authority and atomic movement activation remain BLOCKED |
+| NODE-001B | Unassigned | Trusted Map authority lifecycle and lease enforcement | `digit_world/core.py`, authority contracts and tests | - | 2–4 hours | - | READY | NEXT: add Red Tests; lease storage does not grant authority |
 
 ## Work Reservation Rules
 
@@ -730,7 +744,7 @@ Appearance Migration
 
 1. Compare the current commit with `9c5c0a7` and inspect later CITY-001 changes.
 2. Read the Active Work table in Section 5.
-3. If no developer owns the task, claim `NODE-001`.
+3. If no developer owns the task, claim `NODE-001B`.
 4. Inspect the current source before creating Red Tests.
 5. `NODE-001` is the trusted Map authority lease prerequisite.
    - Define Central-issued Map/Node lease identity, validity and fencing contracts.

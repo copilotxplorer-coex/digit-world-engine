@@ -5,7 +5,7 @@
 > **Last updated:** 2026-12-15
 > **Primary branch:** `main`  
 > **Repository:** `copilotxplorer-coex/digit-world-engine`  
-> **Latest confirmed commit:** `8d2f13a` (confirmed HEAD before NODE-002B commit)
+> **Latest confirmed commit:** `31a1ec0` (confirmed HEAD before NODE-002C commit)
 
 ---
 
@@ -195,7 +195,9 @@ Core engineering principles:
 | NODE-002 | TODO | Region Epoch and authority version in Map operations | NODE-001 | Immutable epoch/authority-version storage tested; stale-authority rejection and gameplay integration remain pending |
 | NODE-002A | DONE | Immutable Map epoch and authority-version storage | NODE-001B | Central-only, Map-scoped record v1; 18 focused and 178 regression tests passed |
 | NODE-002B | DONE | Stale authority and expired lease rejection | NODE-002A | Read-only stale Node, lease, epoch and authority-version rejection; 22 focused and 200 regression tests passed; no gameplay grant |
-| NODE-002C | TODO | Gameplay authority and epoch transition integration | NODE-002B | Conditional current-head checks and fencing before gameplay commits; no promotion yet |
+| NODE-002C | TODO | Gameplay authority and epoch transition integration | NODE-002B | Read-only current-head prerequisite implemented; trusted Central head, epoch transition and atomic gameplay commit fencing remain pending |
+| NODE-002C.1 | DONE | Read-only gameplay current-head prerequisite validation | NODE-002B | Validates stored lease/epoch identity and time; never grants gameplay authority |
+| NODE-002C.2 | BLOCKED | Trusted current-head, epoch transition and atomic gameplay commit fencing | NODE-002C.1, NODE-001, NODE-002 | Requires Central-owned conditional current head and commit-time revalidation |
 | NODE-003 | TODO | Collision and terrain movement validation | CONTENT-001 | 2.5D foundation tested; production movement integration and authoritative terrain/entity definitions still pending |
 | NODE-003A | DONE | 2.5D terrain and collision foundation | NODE-003 | Pure heightfield query, circle geometry, swept path validation; 14 focused and 92 regression tests passed |
 | NODE-003B | TODO | Authoritative terrain and movement integration | NODE-003A | Terrain storage tested; authoritative collision definitions and production movement integration remain pending |
@@ -261,6 +263,18 @@ Core engineering principles:
 
 
 
+
+
+
+### NODE-002C.1 - Add read-only gameplay current-head prerequisite validation
+
+- Adds `_gameplay_authority_commit_readiness` to World as a read-only prerequisite check.
+- Reuses Map, Node, lease, Region Epoch, authority version and time fencing.
+- Always returns `authorized=False` pending trusted Central current-head and atomic commit fencing.
+- Focused NODE-002C tests passed in the preceding implementation run; full regression count must be verified from that run.
+- NODE-002C and NODE-002 remain unfinished; epoch transition and Node promotion are not enabled.
+- Movement enforcement remains DISABLED and CITY-004B remains BLOCKED.
+- Git commit and push remain pending; confirmed baseline HEAD is `31a1ec0`.
 
 
 ### NODE-002B - Add read-only stale Map authority rejection
@@ -695,7 +709,7 @@ Core engineering principles:
 
 | Work ID | Owner | Work | Reserved Files / Modules | Start | Estimate | Reservation Expiry | Status | Notes |
 |---|---|---|---|---|---|---|---|---|
-| NODE-002C | Unassigned | Gameplay authority and epoch transition integration | `digit_world/core.py`, current-head authority and gameplay commit contracts, tests | - | 2–4 hours | - | READY | Define Red Tests and current-head fencing before gameplay commit; Node authority and movement enforcement remain disabled |
+| NODE-002C.2 | Unassigned | Trusted current-head and atomic gameplay commit fencing | `digit_world/core.py`, Central authority head and gameplay commit tests | - | 2–4 hours | - | READY | BLOCKED: trusted Central current-head contract and epoch transition not implemented |
 
 ## Work Reservation Rules
 
@@ -790,12 +804,12 @@ Appearance Migration
 
 1. Compare the current commit with `9c5c0a7` and inspect later CITY-001 changes.
 2. Read the Active Work table in Section 5.
-3. If no developer owns the task, claim `NODE-002C`.
+3. If no developer owns the task, claim `NODE-002C.2`.
 4. Inspect the current source before creating Red Tests.
-5. `NODE-002C` is gameplay authority and epoch transition integration work.
-   - Define a trusted Central current-head record and conditional epoch transition contract.
-   - Recheck Node, lease, epoch, and authority version immediately before gameplay commit.
-   - Reject stale authority without mutating gameplay state or releasing reservations.
+5. `NODE-002C.2` is trusted current-head and atomic gameplay commit fencing work.
+   - Define a Central-owned current-head record and conditional epoch transition.
+   - Recheck lease, Node, epoch and authority version immediately before gameplay commit.
+   - Reject stale authority without gameplay mutation or reservation release.
    - Keep Node promotion and movement enforcement DISABLED and CITY-004B BLOCKED.
-   - Add Red Tests before implementing authority transitions or gameplay integration.
+   - Add Red Tests before enabling gameplay authority.
 6. Update this document after a successful push.

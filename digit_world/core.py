@@ -1168,6 +1168,28 @@ class World(ResourceMixin, EnergyMixin, CombatMixin, SocialMixin, AccountMixin):
         return {'map_id': map_id, 'region_epoch': payload['region_epoch'],
                 'authority_version': payload['authority_version'], 'status': 'COMMITTED'}
 
+    def _gameplay_authority_commit_readiness(self, map_id, node_id, lease_id,
+                                             region_epoch, authority_version, now):
+        """Read-only NODE-002C prerequisite check, never a gameplay commit grant.
+
+        Immutable NODE-001/002 records do not constitute a trusted current
+        head. No epoch transition, Node promotion or atomic commit is wired.
+        """
+        result = self._validate_map_authority_fencing(
+            map_id=map_id, node_id=node_id, lease_id=lease_id,
+            region_epoch=region_epoch, authority_version=authority_version,
+            now=now,
+        )
+        return {
+            'map_id': result['map_id'],
+            'node_id': result['node_id'],
+            'lease_id': result['lease_id'],
+            'region_epoch': result['region_epoch'],
+            'authority_version': result['authority_version'],
+            'authorized': False,
+            'missing': ['trusted_current_head', 'atomic_commit_fencing'],
+        }
+
     def _validate_map_authority_fencing(self, map_id, node_id, lease_id,
                                         region_epoch, authority_version, now):
         """Read-only equality/time fencing, never a gameplay authority grant.

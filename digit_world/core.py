@@ -749,6 +749,50 @@ class World(ResourceMixin, EnergyMixin, CombatMixin, SocialMixin, AccountMixin):
         self.db.commit()
         return {'map_id':map_id,'ruleset_version':1,'status':'COMMITTED'}
 
+    def _movement_activation_attestation_readiness(self, map_id, attestation):
+        """Validate attestation shape, never attest unimplemented authority.
+
+        NODE-001 trusted leases and NODE-002 epoch fencing are not connected.
+        A syntactically valid self-assertion cannot grant gameplay authority.
+        This method is read-only and never activates movement enforcement.
+        """
+        import re
+        if not isinstance(map_id,str) or not map_id:
+            raise ValueError('Movement activation attestation rejected')
+        if not isinstance(attestation,dict) or set(attestation)!={
+            'attestation_version','map_id','region_epoch','authority_version',
+            'node_id','ruleset_version','terrain_version','dependency_digest',
+            'runtime_path_ready','local_path_ready',
+        }:
+            raise ValueError('Movement activation attestation rejected')
+        if (type(attestation['attestation_version']) is not int
+                or attestation['attestation_version']!=1
+                or attestation['map_id']!=map_id
+                or type(attestation['region_epoch']) is not int
+                or attestation['region_epoch']<=0
+                or type(attestation['authority_version']) is not int
+                or attestation['authority_version']<=0
+                or not isinstance(attestation['node_id'],str)
+                or not attestation['node_id'].strip()
+                or type(attestation['ruleset_version']) is not int
+                or attestation['ruleset_version']!=1
+                or type(attestation['terrain_version']) is not int
+                or attestation['terrain_version']!=1
+                or not isinstance(attestation['dependency_digest'],str)
+                or re.fullmatch('[0-9a-fA-F]{64}',attestation['dependency_digest']) is None
+                or attestation['runtime_path_ready'] is not True
+                or attestation['local_path_ready'] is not True):
+            raise ValueError('Movement activation attestation rejected')
+        if not self.db.execute('SELECT 1 FROM maps WHERE map_id=?',(map_id,)).fetchone():
+            raise ValueError('Movement activation attestation rejected')
+        return {
+            'map_id':map_id,
+            'ready':False,
+            'missing':['map_authority','epoch_fencing',
+                       'trusted_attestation','atomic_activation'],
+            'enforcement_enabled':False,
+        }
+
     def _activate_map_movement_enforcement(self, map_id, authority='central', attestation=None):
         """Fail closed: epoch fencing and atomic Map-wide activation are pending."""
         if authority!='central':

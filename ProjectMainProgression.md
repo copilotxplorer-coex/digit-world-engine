@@ -5,7 +5,7 @@
 > **Last updated:** 2026-12-08  
 > **Primary branch:** `main`  
 > **Repository:** `copilotxplorer-coex/digit-world-engine`  
-> **Latest confirmed commit:** `68938fc` (`Add authoritative collision definitions`)
+> **Latest confirmed commit:** `15295c0` (`Add shared authoritative movement validator`)
 
 ---
 
@@ -198,7 +198,10 @@ Core engineering principles:
 | NODE-003B.2 | DONE | Authoritative collision definitions | NODE-003B.1 | Central-authoritative versioned circle definitions for player, object, and resource; 12 focused and 92 regression tests passed |
 | NODE-003B.3 | TODO | Production movement integration | NODE-003B.2 | Shared validator passed; Runtime and Local movement enforcement remain pending authoritative data readiness |
 | NODE-003B.3A | DONE | Shared authoritative movement validator | NODE-003B.2 | Read-only terrain, collision and rules validation; 9 focused and 89 regression tests passed |
-| NODE-003B.3B | TODO | Runtime and Local movement enforcement | NODE-003B.3A | Gate activation on authoritative terrain, collision, rules and entity data readiness |
+| NODE-003B.3B | TODO | Runtime and Local movement enforcement | NODE-003B.3A | Readiness foundation tested; Map-wide activation and Runtime/Local movement enforcement remain disabled |
+| NODE-003B.3B.1 | DONE | Read-only movement enforcement readiness foundation | NODE-003B.3A | 7 focused and 96 regression tests passed; activation always refused |
+| NODE-003B.3B.2 | TODO | Map-wide readiness and activation contract | NODE-003B.3B.1 | Require authoritative rules, entity collision completeness and both movement paths |
+| NODE-003B.3B.3 | TODO | Runtime and Local movement enforcement integration | NODE-003B.3B.2 | Gate both movement paths before state changes; preserve cooldown, Warp rearm and authority |
 | NODE-004 | TODO | Spatial replication by Map and cell | CITY-001 | Eliminate full-Map scans |
 
 ### Deferred Client Phase
@@ -239,6 +242,20 @@ Core engineering principles:
 > Add each new entry at the top after tests, commit, and push succeed.
 
 ## 2026-12-14
+
+
+
+### NODE-003B.3B.1 - Add read-only movement enforcement readiness foundation
+
+- Adds `_movement_enforcement_enabled`, `_movement_enforcement_readiness`, and `_enable_movement_enforcement` to World.
+- Reports missing Map terrain, player collision, movement rules, Map-wide collision readiness, and movement-path readiness.
+- Keeps enforcement disabled by default and rejects both Central and non-Central activation attempts.
+- Does not change Runtime/Local movement, player position, cooldown, Warp rearm, or Gameplay SQL.
+- Focused readiness tests passed: 7 of 7.
+- Regression tests passed: 96 of 96 across readiness, shared validation, collision, terrain, movement bounds, Map schema, and Warp rearm.
+- NODE-003B.3B.2 and NODE-003B.3B.3 remain TODO; parent NODE-003 tasks remain unfinished.
+- CITY-004B remains BLOCKED and respawn enforcement remains disabled.
+- Git commit and push remain pending; latest confirmed commit is `15295c0`.
 
 
 ### NODE-003B.3A - Add shared authoritative movement validator
@@ -568,7 +585,7 @@ Core engineering principles:
 
 | Work ID | Owner | Work | Reserved Files / Modules | Start | Estimate | Reservation Expiry | Status | Notes |
 |---|---|---|---|---|---|---|---|---|
-| NODE-003B.3B | Unassigned | Runtime and Local movement enforcement | `digit_world/core.py`, runtime authority and movement regression tests | - | 2–4 hours | - | READY | READY for Red Tests and data-readiness gates; keep current movement behavior until explicit activation; CITY-004B remains blocked |
+| NODE-003B.3B.2 | Unassigned | Map-wide readiness and activation contract | `digit_world/core.py`, authority and readiness contracts, related tests | - | 2–4 hours | - | READY | READY for Red Tests; enforcement remains DISABLED until full Map-wide and Runtime/Local validation is proven |
 
 ## Work Reservation Rules
 
@@ -663,12 +680,12 @@ Appearance Migration
 
 1. Compare the current commit with `9c5c0a7` and inspect later CITY-001 changes.
 2. Read the Active Work table in Section 5.
-3. If no developer owns the task, claim `NODE-003B.3B`.
+3. If no developer owns the task, claim `NODE-003B.3B.2`.
 4. Inspect the current source before creating Red Tests.
-5. `NODE-003B.3B` is Runtime and Local movement enforcement work.
-   - Validate authoritative terrain, collision, movement rules, and entity data readiness before activation.
-   - Use the same shared validator on both movement paths while preserving Map authority and cooldown.
-   - Rejected movement must not change player position, actor timing, or Warp rearm state.
-   - Keep 2D, 3D, and CLI gameplay rules identical and CITY-004B BLOCKED.
-   - Add Red Tests before enabling production movement validation.
+5. `NODE-003B.3B.2` is Map-wide readiness and activation contract work.
+   - Require versioned authoritative movement rules and complete Map-wide collision data.
+   - Validate Runtime and Local movement paths under current authority before activation.
+   - Do not infer production radii, terrain, or movement rules from test fixtures.
+   - Keep movement enforcement DISABLED and CITY-004B BLOCKED until activation gates are proven.
+   - Add Red Tests before enabling or modifying production movement.
 6. Update this document after a successful push.

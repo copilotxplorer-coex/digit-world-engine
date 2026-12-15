@@ -679,6 +679,53 @@ class World(ResourceMixin, EnergyMixin, CombatMixin, SocialMixin, AccountMixin):
             ),
         }
 
+    def _movement_enforcement_enabled(self):
+        """NODE-003B.3B readiness phase: movement enforcement is never active."""
+        return False
+
+    def _movement_enforcement_readiness(self, map_id, player_id):
+        """Read-only readiness report, not permission to enable enforcement.
+
+        This checks individual prerequisites only. Full Map-wide entity and
+        Runtime/Local authority readiness must be designed and tested before
+        activation. Existing movement behavior is intentionally unchanged.
+        """
+        if not isinstance(map_id,str) or not map_id:
+            raise ValueError('Map ID required')
+        if not isinstance(player_id,str) or not player_id:
+            raise ValueError('Player ID required')
+        if not self.db.execute('SELECT 1 FROM maps WHERE map_id=?',(map_id,)).fetchone():
+            raise ValueError('Map not found')
+        missing=[]
+        try:
+            self._load_authoritative_map_terrain(map_id)
+        except ValueError as exc:
+            if str(exc)!='Authoritative terrain unavailable':
+                raise
+            missing.append('terrain')
+        try:
+            self._load_authoritative_collision_definition(map_id,'player',player_id)
+        except ValueError as exc:
+            if str(exc)!='Authoritative collision unavailable':
+                raise
+            missing.append('player_collision')
+        # A movement ruleset cannot be inferred from test fixtures or
+        # existing cooldown/distance limits. A versioned authoritative
+        # ruleset contract is required before this prerequisite is cleared.
+        missing.append('movement_rules')
+        # Checking one player is not proof that every blocker, Map and
+        # Runtime/Local movement path is ready for enforcement.
+        missing.extend(('map_wide_collision','movement_paths'))
+        return {'map_id':map_id,'player_id':player_id,
+                'ready':False,'missing':missing,'enforcement_enabled':False}
+
+    def _enable_movement_enforcement(self, map_id, player_id, authority='central'):
+        """Explicitly refuse activation until full readiness is implemented."""
+        if authority!='central':
+            raise ValueError('Central authority required')
+        self._movement_enforcement_readiness(map_id,player_id)
+        raise ValueError('Movement enforcement not ready')
+
     def _validate_authoritative_move(self, map_id, player_id, start, end, rules, blockers):
         """Read-only 2.5D movement gate; not wired into production move yet."""
         from .terrain_collision import validate_movement_path

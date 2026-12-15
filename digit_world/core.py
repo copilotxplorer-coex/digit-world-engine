@@ -683,6 +683,78 @@ class World(ResourceMixin, EnergyMixin, CombatMixin, SocialMixin, AccountMixin):
         """NODE-003B.3B readiness phase: movement enforcement is never active."""
         return False
 
+    def _load_authoritative_movement_ruleset(self, map_id):
+        """Load committed Map-scoped movement rules; never supply defaults."""
+        if not isinstance(map_id,str) or not map_id:
+            raise ValueError('Authoritative movement rules unavailable')
+        key='movement:ruleset:map:'+map_id
+        record=self.db.execute('SELECT value FROM metadata WHERE key=?',(key,)).fetchone()
+        if record is None:
+            raise ValueError('Authoritative movement rules unavailable')
+        try:
+            payload=json.loads(record['value'])
+            self._validate_authoritative_movement_ruleset_payload(payload)
+        except (TypeError,ValueError,KeyError) as exc:
+            raise ValueError('Invalid committed movement ruleset') from exc
+        if payload['map_id']!=map_id:
+            raise ValueError('Invalid committed movement ruleset')
+        return payload
+
+    def _validate_authoritative_movement_ruleset_payload(self, payload):
+        """Validate version 1 without inventing gameplay slope/sampling values."""
+        import math
+        if not isinstance(payload,dict) or set(payload)!={
+            'ruleset_version','map_id','max_slope','sample_step'
+        }:
+            raise ValueError('Invalid movement ruleset fields')
+        if type(payload['ruleset_version']) is not int or payload['ruleset_version']!=1:
+            raise ValueError('Unsupported movement ruleset version')
+        if not isinstance(payload['map_id'],str) or not payload['map_id']:
+            raise ValueError('Invalid movement ruleset Map ID')
+        for name in ('max_slope','sample_step'):
+            value=payload[name]
+            if isinstance(value,bool) or not isinstance(value,(int,float)) or not math.isfinite(value):
+                raise ValueError('Invalid movement rule: '+name)
+            if value<0 or (name=='sample_step' and value==0):
+                raise ValueError('Invalid movement rule: '+name)
+        return True
+
+    def _commit_authoritative_movement_ruleset(self, payload, authority='central'):
+        """Central-only, idempotent Map ruleset commit; no activation side effects."""
+        if authority!='central':
+            raise ValueError('Central authority required')
+        self._validate_authoritative_movement_ruleset_payload(payload)
+        map_id=payload['map_id']
+        if not self.db.execute('SELECT 1 FROM maps WHERE map_id=?',(map_id,)).fetchone():
+            raise ValueError('Map not found')
+        canonical=json.dumps(payload,sort_keys=True,separators=(',',':'),allow_nan=False)
+        key='movement:ruleset:map:'+map_id
+        self.db.execute('SAVEPOINT movement_ruleset_commit')
+        try:
+            record=self.db.execute('SELECT value FROM metadata WHERE key=?',(key,)).fetchone()
+            if record is not None:
+                try:
+                    previous=json.loads(record['value'])
+                except (TypeError,ValueError) as exc:
+                    raise ValueError('Movement ruleset conflict') from exc
+                if previous!=json.loads(canonical):
+                    raise ValueError('Movement ruleset conflict')
+            else:
+                self.db.execute('INSERT INTO metadata(key,value) VALUES(?,?)',(key,canonical))
+            self.db.execute('RELEASE SAVEPOINT movement_ruleset_commit')
+        except Exception:
+            self.db.execute('ROLLBACK TO SAVEPOINT movement_ruleset_commit')
+            self.db.execute('RELEASE SAVEPOINT movement_ruleset_commit')
+            raise
+        self.db.commit()
+        return {'map_id':map_id,'ruleset_version':1,'status':'COMMITTED'}
+
+    def _activate_map_movement_enforcement(self, map_id, authority='central', attestation=None):
+        """Fail closed: epoch fencing and atomic Map-wide activation are pending."""
+        if authority!='central':
+            raise ValueError('Central authority required')
+        raise ValueError('Movement enforcement not ready')
+
     def _map_wide_movement_readiness(self, map_id):
         """Read-only inventory of Map-wide movement prerequisites.
 

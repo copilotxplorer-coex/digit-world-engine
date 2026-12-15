@@ -5,7 +5,7 @@
 > **Last updated:** 2026-12-15
 > **Primary branch:** `main`  
 > **Repository:** `copilotxplorer-coex/digit-world-engine`  
-> **Latest confirmed commit:** `31a1ec0` (confirmed HEAD before NODE-002C commit)
+> **Latest confirmed commit:** `48fb1ca` (confirmed HEAD before Node Selection commit)
 
 ---
 
@@ -193,6 +193,8 @@ Core engineering principles:
 | NODE-001A | DONE | Map authority lease storage foundation | NODE-001 | Central-only immutable lease record, validation and read-only readiness; 19 focused / 160 regression tests passed |
 | NODE-001B | DONE | Trusted Map authority lifecycle and lease enforcement | NODE-001A, NODE-002 | Read-only lease identity/time validation, fail-closed without NODE-002 fencing; 14 focused and 160 regression tests passed |
 | NODE-002 | TODO | Region Epoch and authority version in Map operations | NODE-001 | Immutable epoch/authority-version storage tested; stale-authority rejection and gameplay integration remain pending |
+| NODE-SEL-001 | DONE | Balanced Latency node candidate selection foundation | NODE-001, NODE-002 | Pure candidate ranking; hard eligibility/capacity/reliability gates, minimax player RTT, deterministic ties; 18 focused and 91 combined regression tests passed |
+| NODE-SEL-002 | TODO | Central Node assignment integration | NODE-SEL-001, NODE-001, NODE-002 | Trusted RTT/capacity/reliability evidence, selection stability, Central assignment and safe authority handoff; no automatic promotion |
 | NODE-002A | DONE | Immutable Map epoch and authority-version storage | NODE-001B | Central-only, Map-scoped record v1; 18 focused and 178 regression tests passed |
 | NODE-002B | DONE | Stale authority and expired lease rejection | NODE-002A | Read-only stale Node, lease, epoch and authority-version rejection; 22 focused and 200 regression tests passed; no gameplay grant |
 | NODE-002C | TODO | Gameplay authority and epoch transition integration | NODE-002B | Read-only current-head prerequisite implemented; trusted Central head, epoch transition and atomic gameplay commit fencing remain pending |
@@ -253,6 +255,21 @@ Core engineering principles:
 # Section 4: Update History
 
 > Add each new entry at the top after tests, commit, and push succeed.
+
+## 2026-12-15
+
+### NODE-SEL-001 - Add Balanced Latency node candidate selection foundation
+
+- Adds `digit_world/node_selection.py` and `tests/test_node_selection_balanced_latency.py`.
+- Selects the eligible Node minimizing the maximum measured player RTT after mandatory capacity and reliability gates.
+- Uses spare capacity, reliability score, then Node ID as deterministic tie-breakers.
+- Rejects missing or invalid RTT, duplicate Node IDs, and invalid inputs; returns NO_CANDIDATE without fallback when necessary.
+- Pure selection only: no lease, epoch, checkpoint, Node promotion, or gameplay authority is granted.
+- Focused Node Selection tests passed: 18 of 18.
+- Combined regression tests passed: 91 of 91 across Node Selection, NODE-002A/B and NODE-001A/B.
+- Central Node assignment integration remains TODO under `NODE-SEL-002`.
+- Movement enforcement remains DISABLED and CITY-004B remains BLOCKED.
+- Git commit and push remain pending; baseline HEAD is `48fb1ca`.
 
 ## 2026-12-14
 

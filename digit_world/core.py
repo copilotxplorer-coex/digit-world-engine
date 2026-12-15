@@ -679,6 +679,55 @@ class World(ResourceMixin, EnergyMixin, CombatMixin, SocialMixin, AccountMixin):
             ),
         }
 
+    def _validate_authoritative_move(self, map_id, player_id, start, end, rules, blockers):
+        """Read-only 2.5D movement gate; not wired into production move yet."""
+        from .terrain_collision import validate_movement_path
+        if not isinstance(map_id,str) or not map_id:
+            raise ValueError('Map ID required')
+        if not isinstance(player_id,str) or not player_id:
+            raise ValueError('Player ID required')
+        if not isinstance(rules,dict) or set(rules)!={'max_slope','sample_step'}:
+            raise ValueError('Explicit authoritative movement rules required')
+        if not isinstance(blockers,(list,tuple)):
+            raise ValueError('Explicit blocker collection required')
+        terrain=self._load_authoritative_map_terrain(map_id)
+        player_shape=self._load_authoritative_collision_definition(
+            map_id,'player',player_id,
+        )['geometry']
+        resolved=[]
+        for blocker in blockers:
+            if not isinstance(blocker,dict):
+                raise ValueError('Invalid movement blocker')
+            if blocker.get('map_id')!=map_id:
+                continue
+            entity_type=blocker.get('entity_type')
+            entity_id=blocker.get('id')
+            if entity_type not in ('player','object','resource'):
+                raise ValueError('Unsupported collision entity type')
+            if not isinstance(entity_id,str) or not entity_id:
+                raise ValueError('Invalid collision entity ID')
+            if entity_type=='player' and entity_id==player_id:
+                continue
+            geometry=self._load_authoritative_collision_definition(
+                map_id,entity_type,entity_id,
+            )['geometry']
+            resolved.append({
+                'map_id':map_id,
+                'id':entity_id,
+                'x':blocker.get('x'),
+                'y':blocker.get('y'),
+                'collision':geometry,
+            })
+        return validate_movement_path(
+            map_id=map_id,
+            start=start,
+            end=end,
+            terrain=terrain,
+            moving_shape=player_shape,
+            blockers=resolved,
+            rules=rules,
+        )
+
     def _load_authoritative_collision_definition(self, map_id, entity_type, entity_id):
         if (not isinstance(map_id,str) or not map_id
                 or entity_type not in ('player','object','resource')

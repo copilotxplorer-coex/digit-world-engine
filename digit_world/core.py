@@ -1094,6 +1094,31 @@ class World(ResourceMixin, EnergyMixin, CombatMixin, SocialMixin, AccountMixin):
         self.db.commit()
         return {'map_id': map_id, 'lease_id': payload['lease_id'], 'status': 'COMMITTED'}
 
+    def _validate_current_map_authority_lease(self, map_id, node_id, lease_id, now):
+        """Read-only lease identity/time validation, not a gameplay grant.
+
+        A matching, unexpired stored lease is necessary but insufficient:
+        trusted NODE-002 epoch fencing and current authority are not wired.
+        """
+        import math
+        if isinstance(now,bool) or not isinstance(now,(int,float)) or not math.isfinite(now):
+            raise ValueError('Map authority lease rejected')
+        if (not isinstance(node_id,str) or not node_id
+                or not isinstance(lease_id,str) or not lease_id):
+            raise ValueError('Map authority lease rejected')
+        payload=self._load_map_authority_lease(map_id)
+        if (payload['node_id']!=node_id
+                or payload['lease_id']!=lease_id
+                or not payload['issued_at']<=now<payload['expires_at']):
+            raise ValueError('Map authority lease rejected')
+        return {
+            'map_id':map_id,
+            'node_id':node_id,
+            'lease_id':lease_id,
+            'authorized':False,
+            'missing':['epoch_fencing','trusted_central_authority'],
+        }
+
     def _map_authority_lease_readiness(self, map_id, now):
         """Fail closed: time validity alone cannot establish trusted authority."""
         import math

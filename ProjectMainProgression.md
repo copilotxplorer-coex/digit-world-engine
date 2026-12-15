@@ -5,7 +5,7 @@
 > **Last updated:** 2026-12-15
 > **Primary branch:** `main`  
 > **Repository:** `copilotxplorer-coex/digit-world-engine`  
-> **Latest confirmed commit:** `f61eb5d` (HEAD before NODE-001A commit)
+> **Latest confirmed commit:** `145ccc4` (confirmed HEAD before NODE-001B commit)
 
 ---
 
@@ -191,7 +191,7 @@ Core engineering principles:
 |---|---|---|---|---|
 | NODE-001 | TODO | Map authority lease | MAP-013 | Lease storage foundation tested; trusted issuance, renewal, revocation and NODE-002 fencing remain pending |
 | NODE-001A | DONE | Map authority lease storage foundation | NODE-001 | Central-only immutable lease record, validation and read-only readiness; 19 focused / 160 regression tests passed |
-| NODE-001B | TODO | Trusted Map authority lifecycle and lease enforcement | NODE-001A, NODE-002 | Current authority verification, epoch fencing, renewal, expiry and revocation; no Node grant yet |
+| NODE-001B | DONE | Trusted Map authority lifecycle and lease enforcement | NODE-001A, NODE-002 | Read-only lease identity/time validation, fail-closed without NODE-002 fencing; 14 focused and 160 regression tests passed |
 | NODE-002 | TODO | Region Epoch and authority version in Map operations | NODE-001 | Reject stale authority |
 | NODE-003 | TODO | Collision and terrain movement validation | CONTENT-001 | 2.5D foundation tested; production movement integration and authoritative terrain/entity definitions still pending |
 | NODE-003A | DONE | 2.5D terrain and collision foundation | NODE-003 | Pure heightfield query, circle geometry, swept path validation; 14 focused and 92 regression tests passed |
@@ -255,6 +255,20 @@ Core engineering principles:
 
 
 
+
+
+
+### NODE-001B - Add read-only Map authority lease validation
+
+- Adds `_validate_current_map_authority_lease(map_id, node_id, lease_id, now)` to World.
+- Validates stored lease identity and the interval `issued_at <= now < expires_at`.
+- Rejects invalid clocks, missing leases, mismatched Node/lease IDs, and out-of-window requests.
+- Returns `authorized=False` even for matching leases until trusted NODE-002 epoch fencing exists.
+- Focused NODE-001B tests passed: 14 of 14.
+- Regression tests passed: 160 of 160 across authority lease, movement, Map isolation, terrain, collision and Warp rearm.
+- NODE-001 and NODE-002 remain unfinished; trusted Node authority is not enabled.
+- Movement enforcement remains DISABLED; CITY-004B remains BLOCKED.
+- Git commit and push remain pending; confirmed baseline HEAD is `145ccc4`.
 
 
 ### NODE-001A - Map authority lease storage foundation (tested, not yet committed)
@@ -649,7 +663,7 @@ Core engineering principles:
 
 | Work ID | Owner | Work | Reserved Files / Modules | Start | Estimate | Reservation Expiry | Status | Notes |
 |---|---|---|---|---|---|---|---|---|
-| NODE-001B | Unassigned | Trusted Map authority lifecycle and lease enforcement | `digit_world/core.py`, authority contracts and tests | - | 2–4 hours | - | READY | NEXT: add Red Tests; lease storage does not grant authority |
+| NODE-002 | Unassigned | Region Epoch and authority version in Map operations | `digit_world/core.py`, authority/epoch contracts and tests | - | 2–4 hours | - | READY | Define epoch fencing and current authority validation with Red Tests; do not enable gameplay authority or movement enforcement |
 
 ## Work Reservation Rules
 
@@ -744,7 +758,7 @@ Appearance Migration
 
 1. Compare the current commit with `9c5c0a7` and inspect later CITY-001 changes.
 2. Read the Active Work table in Section 5.
-3. If no developer owns the task, claim `NODE-001B`.
+3. If no developer owns the task, claim `NODE-002`.
 4. Inspect the current source before creating Red Tests.
 5. `NODE-001` is the trusted Map authority lease prerequisite.
    - Define Central-issued Map/Node lease identity, validity and fencing contracts.

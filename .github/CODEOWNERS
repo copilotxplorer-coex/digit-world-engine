@@ -1,0 +1,42 @@
+# Digit World Engine CODEOWNERS v0.1
+# Solo Owner Operating Mode
+# Every path defaults to the project owner. Risk-based gates are enforced separately.
+* @copilotxplorer-coex
+
+# Security-controlled configuration
+/.github/ @copilotxplorer-coex
+
+# Project governance
+/ProjectMainProgression.md @copilotxplorer-coex
+/coordination/ @copilotxplorer-coex
+
+# Authentication and persistent state
+/digit_world/accounts.py @copilotxplorer-coex
+/digit_world/login_keys.py @copilotxplorer-coex
+/digit_world/key_database.py @copilotxplorer-coex
+/digit_world/persistent.py @copilotxplorer-coex
+/digit_world/server.py @copilotxplorer-coex
+
+# Central authority and region runtime
+/central/ @copilotxplorer-coex
+/region_runtime/ @copilotxplorer-coex
+/region_runtime_r1a/ @copilotxplorer-coex
+/region_runtime_r1b/ @copilotxplorer-coex
+/node_worker/ @copilotxplorer-coex
+/gameplay_worker/ @copilotxplorer-coex
+
+# Economy and asset ownership
+/ledger/ @copilotxplorer-coex
+/escrow_runtime/ @copilotxplorer-coex
+/treasury_runtime/ @copilotxplorer-coex
+/verified_work_mint/ @copilotxplorer-coex
+/double_mint_protection/ @copilotxplorer-coex
+
+# Contracts and verification
+/protocol/ @copilotxplorer-coex
+/validator/ @copilotxplorer-coex
+/contract_state_machine/ @copilotxplorer-coex
+
+# Deployment and dependencies
+/launcher/ @copilotxplorer-coex
+/requirements*.txt @copilotxplorer-coex

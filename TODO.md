@@ -1,0 +1,71 @@
+# Collaborative Autonomous Developer - TODO / Delivery Tracker
+
+Updated: 2026-12-17 (Asia/Bangkok)
+Legend: `[x]` verified complete; `[ ]` pending; `[~]` implemented/claimed but needs verification. `BLOCKED` means do not start. This is a project-management tracker, not proof of enforced controls.
+
+## Current priority: B7 - Secure GitHub development pipeline
+- [x] B7-001 Inspect repository and draft `protect-main` ruleset (created, configured, enforcement DISABLED).
+- [x] B7-002 CODEOWNERS v0.1; merged PR #1 (`04f8d5c` shown in screenshot).
+- [~] B7-003 CI Foundation v0.1.2: 3 checks PASS on PR #2 and user reports merge. Verify merged main SHA and workflow presence. Existing checks: `python-syntax`, `regression-baseline`, `protected-path-report` (report only).
+- [ ] B7-004 Add Bandit and Semgrep scans; baseline findings, fail on new high-severity issues; pin tool versions and keep config protected.
+- [ ] B7-005 Add Gitleaks/secret scanning; no secret exposure in CI output.
+- [ ] B7-006 Add dependency audit (pip-audit) with documented dependency manifest and baseline.
+- [ ] B7-007 Replace informational protected-path report with trusted policy/contract gate, enforce required approvals on protected changes and commit SHA.
+- [ ] B7-008 Configure required GitHub status checks and Code Owners review after verified jobs are present on main; account for solo-owner review limitations.
+- [ ] B7-009 Activate `protect-main` enforcement; verify effective rules and bypass list; never assume disabled rules protect main.
+- [ ] B7-010 Safe negative tests: direct main push denied, CI failure blocks merge, new commit invalidates review, protected contract change blocked.
+- [ ] B7-011 Release artifact integrity/provenance and independent deploy approval (later milestone).
+
+## B1 - Database foundation
+- [ ] B1-001 Models, constraints, migrations for platform-only SQLite DB.
+- [ ] B1-002 Transactions, audit and outbox, backup/restore.
+- [ ] B1-003 Read-only staged import of `ProjectMainProgression.md` with conflict reconciliation; `NODE-002C.2` must remain BLOCKED.
+
+## B2 - Authentication and RBAC
+- [ ] B2-001 Discord OAuth2 and secure sessions.
+- [ ] B2-002 OWNER/MAINTAINER/DEVELOPER/AI_AGENT permissions; CSRF, rate limits, revocation, audit.
+
+## B3 - Collaborative tasks and reservations
+- [ ] B3-001 Task CRUD, types including CONTENT, dependencies and admission gate.
+- [ ] B3-002 State machine and atomic reservations, path conflicts, leases and takeover.
+- [ ] B3-003 Versioned events and controlled Progression synchronization.
+
+## B4 - Web dashboard
+- [ ] B4-001 Responsive Overview, Task Board, Developers and Audit.
+- [ ] B4-002 Agent status and Owner Review Queue, SSE reconnect.
+
+## B5 - Questions, approvals and Discord
+- [ ] B5-001 Questions and version/hash-bound approvals; no implicit approval.
+- [ ] B5-002 Discord webhook/bot, identity mapping and durable notification outbox.
+
+## B6 - Agent orchestrator
+- [ ] B6-001 Trusted controller separate from untrusted coding worker; remove API key access from worker.
+- [ ] B6-002 Agent task selection, reservations, reporting, budgets, bounded retries and checkpoints.
+- [ ] B6-003 Isolated coding/CI execution, commit/push/PR via least-privilege identity, recovery fail-closed.
+- [ ] B6-004 Multi-agent-ready identities/workspaces, but MVP concurrency = 1.
+
+## B8 - Acceptance
+- [ ] B8-001 End-to-end human + AI collaboration and RBAC tests.
+- [ ] B8-002 Security-negative tests and secret/production isolation tests.
+- [ ] B8-003 Crash recovery, Discord/GitHub outage and budget-stop tests.
+
+## B9 - Controlled rollout
+- [ ] B9-001 L0 read-only task analysis.
+- [ ] B9-002 L1 reservation and reporting.
+- [ ] B9-003 L2 isolated coding + CI.
+- [ ] B9-004 L3 commit/push/PR and L4 continuous tasks, only after all gates. No auto-merge/deploy.
+
+## Open blockers / important decisions
+- `NODE-002C.2`: Backlog BLOCKED vs Active Work READY; fail closed until owner reconciles.
+- GitHub `protect-main` not yet verified ACTIVE; no enforced required checks.
+- `ai-developer` currently reads OpenRouter secret file. Must isolate credentials before shell execution.
+- Root Git SSH used for manual bootstrap; create scoped agent GitHub credential later, not root key reuse.
+- Only one human Owner currently. Independent review for Owner-authored or CRITICAL PRs cannot be silently replaced by AI.
+- No direct production modifications or test runs.
+
+## Mandatory completion protocol (each future task)
+1. Verify scope, contract, branch and reservation; perform work in isolated branch.
+2. Run required tests/scans and preserve evidence with commit SHA.
+3. Update checkboxes and blockers here; update `Memory.md` with exact progress, decisions and next action.
+4. Commit documentation updates alongside task changes when possible; push branch, open PR, review and merge under rules.
+5. Mark DONE only after acceptance/merge evidence; if blocked, record why and the question/approval needed.

@@ -1,0 +1,63 @@
+# Collaborative Autonomous Developer - Memory / Session Handoff
+
+Last prepared: 2026-12-17 (Asia/Bangkok)
+Project: Collaborative Autonomous Developer for Digit World Engine
+Status: Design contracts approved; security pipeline bootstrap in progress. Autonomous coding DISABLED.
+
+## Purpose
+Build a collaborative platform where a single human Project Owner and AI developer(s) can coordinate tasks, code, tests, PRs, questions and approvals through a web dashboard and Discord. AI can work unattended within approved scope, but must ask when uncertain and must never change goals, architecture, or security rules without approval. Future human developers and additional agents are supported by design.
+
+## Source repositories and environment
+- Game repository: `git@github.com:copilotxplorer-coex/digit-world-engine.git` (owner account: `copilotxplorer-coex`).
+- Production working directory: `/opt/digit-world/digit-world-engine` on CentOS Stream 10 VPS. Services: `digit-world`, `region-runtime`, `worker-gateway`. Never modify/restart them for platform development without explicit approval.
+- Development clone: `/opt/ai-developer/workspace/digit-world-engine`; Linux user `ai-developer`; orchestrator `/opt/ai-developer/orchestrator`.
+- Python 3.12.13, Aider 0.86.2; OpenRouter authentication and Aider test succeeded with `qwen/qwen3-coder-next`.
+- OpenRouter key currently at `/opt/ai-developer/config/openrouter.env`, readable by `ai-developer`: NOT SAFE for unattended shell execution. Must separate trusted credential controller from untrusted coding worker before enabling coding.
+- Root SSH has previously been used for manual Git push; `ai-developer` SSH fetch failed. Never copy root private keys to worker. Use least-privilege GitHub identity later.
+- Production game DB `/opt/digit-world/data/world.db` must never be used for development tests. Planned platform DB `/opt/ai-developer/state/developer.db` not yet created.
+- Platform should eventually live in a separate repository from game code; not yet created.
+
+## Approved / locked contracts (design approvals, not deployed enforcement)
+- Collaborative Architecture v0.2: approved. Dashboard + Discord, human/AI collaboration, dynamic tasks, no guessing, no unauthorized architecture changes, progress and blocker reporting.
+- Task Lifecycle & Permission v0.1: approved. Roles OWNER, MAINTAINER, DEVELOPER, AI_AGENT. State machine BACKLOG -> READY -> RESERVED -> IN_PROGRESS -> TESTING -> REVIEW -> MERGE_READY -> DONE; exceptions BLOCKED, WAITING_FOR_INPUT, WAITING_FOR_APPROVAL, FAILED, CANCELLED, PAUSED. Atomic reservations, leases, version checks, audit.
+- Database Contract v0.1: DB-001 through DB-015 LOCKED. SQLite WAL separate from game, tasks/dependencies/reservations/events, approvals/questions, audit, agent recovery, Discord integration, Git evidence; fail closed on conflicts.
+- Source Code Security Contract v0.1: SEC-001 through SEC-015 LOCKED. Distinct identities, no direct main push, PRs, scans, independent review, high-risk human approval, isolated untrusted execution, protected CI/policies, no production credentials, incident handling.
+- Secure Development Pipeline v0.1: PIPE-001 through PIPE-018 LOCKED. Admission, isolated branches, PR checks, security/regression gates, review, enforced main rules, SHA-bound approvals, separate deploy approval, fail closed.
+- Dashboard & API v0.1: UI-001 through UI-020 LOCKED. FastAPI, SQLite, REST `/api/v1`, SSE, RBAC, Discord OAuth2, audit, no arbitrary shell API, separate production.
+- Implementation Blueprint v0.1: BP-001 through BP-015 LOCKED. Incremental B1 database, B2 auth, B3 tasks, B4 dashboard, B5 communication, B6 orchestrator, B7 security pipeline, B8 acceptance, B9 rollout. Start with B7 protection; coding off until gates pass.
+- Solo Owner Operating Mode v0.1: approved. Only one human Owner today; AI may commit/push feature branches and open PRs without per-push approval once safe; cannot self-approve, merge or deploy. Human review is required for merges; critical independent review cannot be silently waived. AI may proceed to independent tasks while PRs wait.
+- Multi-agent ready is a future design direction; MA-001 through MA-005 were proposed, not explicitly locked. MVP one active coding agent.
+- Separate future project (DO NOT START): user-friendly AI Agent library/framework with cloud API and Local LLM support, after current project completes.
+
+## Confirmed progress and evidence
+1. OpenRouter API authentication HTTP 200; Qwen response `CODING_AGENT_READY`; Aider returned `AIDER_OPENROUTER_READY`.
+2. Development clone and `agent/bootstrap` created; game repository initially at `513b61a`.
+3. Read-only `task_selector_v0_2.py` tested on actual backlog: 76 entries, two preliminary candidates `STATUS-003`, `CITY-005`, one conflict: `NODE-002C.2` Backlog BLOCKED vs Active Work READY. `selection_safe=false`; no autonomous task selection until reconciled.
+4. GitHub `protect-main` ruleset created targeting `main`, initially DISABLED. Configured restrict deletion, block force pushes, require PR, 1 approval, dismiss stale approvals, approval of most recent push, conversation resolution. Do NOT claim protection is enforced until verified.
+5. `.github/CODEOWNERS` v0.1 with `@copilotxplorer-coex` as default and protected path owner merged in PR #1; merge screenshot showed `04f8d5c`.
+6. `.github/workflows/security-ci.yml` CI Foundation PR #2: `python-syntax`, `regression-baseline`, `protected-path-report`. Initial collection failed due to duplicate test names and root-level scripts contacting server; fixed with `--import-mode=importlib`, dedicated `tests` directories and `PYTHONPATH` including `validator/`. Latest screenshot showed all three checks PASS; user says PR #2 merged. Screenshot contained stale 'Open' header and 'successfully merged' footer, so verify main SHA and workflow on remote before marking fully verified.
+7. CI Foundation is NOT full security pipeline. `protected-path-report` only reports, does not block. Bandit, Semgrep, Gitleaks, pip-audit, protected-contract approval gates and enforced required checks are still pending.
+
+## Safety rules for every session
+- Never assume CI PASS means security approval. Do not enable autonomous coding, main bypass, auto-merge, or auto-deploy.
+- No tests of untrusted PR code on production VPS. Use GitHub-hosted runners with no production secrets and read-only permissions.
+- Never use `git clean` or reset production repository; production has historical untracked patch files.
+- Do not silently edit contracts, goals or gameplay architecture. Ask Owner; record approvals and evidence.
+- For work completion: update `TODO.md` and this `Memory.md` in the SAME PR/commit as relevant changes whenever practical. Include status, commit/PR, test evidence, blockers, next step; do not mark DONE until accepted and merged.
+- These files are planning/handoff documents; GitHub branch protection and trusted CI, not prose, must enforce security.
+
+## Current work / next action
+- B7-003 CI Foundation: user reports PR #2 merged after three checks passed. First verify latest `origin/main` via a read-only method and confirm `.github/workflows/security-ci.yml` exists on main.
+- Then B7-004 Bandit/Semgrep baseline; B7-005 secret scanning; B7-006 dependency audit; B7-007 real protected-path/contract enforcement; B7-008 required checks; B7-009 enable/test ruleset; B7-010 deny direct main push in safe test.
+- Do not enable `protect-main` enforcement until the checks and review policy are actually ready and tested. Verify repo plan/ruleset enforcement behavior.
+- `TODO.md` is the actionable checklist; `ProjectMainProgression.md` remains game-project backlog, not the platform task database.
+
+## End-of-task update template
+- Work ID / date / actor:
+- Scope and decision/approval reference:
+- Files changed:
+- Test and security evidence (links, SHA):
+- PR/merge SHA and status:
+- Remaining risks/blockers:
+- Next eligible work:
+- Update `TODO.md` statuses and this handoff; commit and push through branch + PR; do not bypass gates.

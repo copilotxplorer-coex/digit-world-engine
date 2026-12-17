@@ -1,0 +1,95 @@
+name: Security CI Foundation
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python-syntax:
+    name: python-syntax
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Compile tracked Python files without importing project code
+        shell: bash
+        run: |
+          python - <<'PY'
+          import pathlib, subprocess, sys
+          files = subprocess.check_output(['git', 'ls-files', '-z', '--', '*.py']).split(b'\0')
+          errors = []
+          for raw in files:
+              if not raw:
+                  continue
+              path = pathlib.Path(raw.decode('utf-8', 'surrogateescape'))
+              try:
+                  compile(path.read_bytes(), str(path), 'exec')
+              except (SyntaxError, UnicodeError, ValueError) as exc:
+                  errors.append(f'{path}: {exc}')
+          print(f'Checked {sum(bool(x) for x in files)} tracked Python files')
+          if errors:
+              print('\n'.join(errors), file=sys.stderr)
+              sys.exit(1)
+          PY
+
+  regression-baseline:
+    name: regression-baseline
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install initial known test dependencies
+        run: python -m pip install 'pytest>=8,<10' 'textual>=0.80,<2'
+      - name: Run tests on isolated GitHub runner
+        env:
+          PYTHONPATH: ${{ github.workspace }}
+        run: python -m pytest -q
+
+  protected-path-report:
+    name: protected-path-report
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: List protected files touched by PR
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        shell: bash
+        run: |
+          python - <<'PY'
+          import os, subprocess
+          base, head = os.environ.get('BASE_SHA'), os.environ.get('HEAD_SHA')
+          if not base or not head:
+              print('No PR context: report skipped for manual run')
+              raise SystemExit(0)
+          changed = subprocess.check_output(['git','diff','--name-only',f'{base}...{head}'], text=True).splitlines()
+          protected = ('region_runtime/', 'region_runtime_r1a/', 'region_runtime_r1b/',
+                       'ledger/', 'escrow_runtime/', 'verified_work_mint/',
+                       'double_mint_protection/', 'protocol/', 'validator/',
+                       '.github/', 'coordination/')
+          protected_files = [p for p in changed if p.startswith(protected) or p == 'ProjectMainProgression.md']
+          print('Protected paths changed:', protected_files)
+          print('INFORMATIONAL ONLY: no approval enforcement in this bootstrap workflow')
+          PY

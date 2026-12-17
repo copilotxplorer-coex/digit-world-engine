@@ -61,7 +61,18 @@ jobs:
       - name: Run tests on isolated GitHub runner
         env:
           PYTHONPATH: ${{ github.workspace }}
-        run: python -m pytest -q
+        shell: bash
+        run: |
+          # Collect only dedicated test directories. Root-level test_*.py
+          # scripts may contact a running Central/Region server at import time.
+          # importlib mode avoids duplicate test module basename collisions.
+          shopt -s nullglob
+          test_dirs=(tests */tests)
+          if [ ${#test_dirs[@]} -eq 0 ]; then
+            echo "No test directories found" >&2
+            exit 1
+          fi
+          python -m pytest -q --import-mode=importlib "${test_dirs[@]}"
 
   protected-path-report:
     name: protected-path-report

@@ -111,3 +111,34 @@ Legend: `[x]` verified complete; `[ ]` pending; `[~]` implemented/claimed but ne
 ### Next
 
 - [ ] B7-005 Secret Scanning
+
+## B7-005 Secret Scanning Tracking
+
+- [x] Prepare development branch
+- [x] Inspect existing CI
+- [x] Create Gitleaks workflow
+- [x] Validate YAML and permissions
+- [ ] Commit and push
+- [ ] GitHub Actions runtime validation
+- [ ] Review secret findings safely
+- [ ] Record baseline evidence
+- [ ] Merge PR
+- [ ] Final closure documentation
+
+## B7-005 Baseline Acceptance
+
+- [x] Gitleaks workflow implemented
+- [x] YAML validation passed
+- [x] GitHub Actions runtime passed
+- [x] Git history scan completed
+- [x] Secret findings: 0
+- [x] Raw findings protected
+- [x] Temporary reports cleaned
+- [ ] Commit final baseline evidence
+- [ ] Merge PR
+- [ ] Record merge SHA
+- [ ] Close B7-005
+
+### Next
+
+- [ ] B7-006 Dependency Audit

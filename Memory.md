@@ -176,3 +176,86 @@ B608 distribution:
 - Security remediation: PENDING
 - Security blocking enforcement: DISABLED
 - Next Work Package: B7-005 Secret Scanning
+
+## B7-005 Secret Scanning Implementation
+
+Work Package: B7-005
+Branch: agent/b7-005-secret-scanning
+Status: IMPLEMENTED - PENDING CI
+
+### Scanner
+
+- Gitleaks: 8.30.1
+- GitHub-hosted Runner
+- Full Git history scan
+- SHA-256 verified scanner binary
+- JSON report generated in temporary runner storage
+- Secret redaction enabled
+- Raw findings are not uploaded as artifacts
+
+### Security Controls
+
+- permissions: contents: read
+- persist-credentials: false
+- pull_request trigger
+- no pull_request_target
+- no production credentials
+- no deployment
+- scanner execution errors fail the job
+- findings are non-blocking during baseline
+
+### Validation
+
+- YAML Parse: PASS
+- Permissions: PASS
+- Secret Protection: PASS
+- GitHub Actions Runtime: PENDING
+- Findings Review: PENDING
+
+### Next
+
+1. Commit and push workflow.
+2. Run GitHub Actions.
+3. Review findings without exposing secrets.
+4. Record baseline results.
+5. Merge after acceptance.
+
+## B7-005 Secret Scanning Baseline Results
+
+Work Package: B7-005
+Scanner: Gitleaks 8.30.1
+Branch: agent/b7-005-secret-scanning
+
+### Runtime Validation
+
+- GitHub Actions gitleaks-baseline: PASS
+- Git history scan: PASS
+- JSON report validation: PASS
+- Secret findings: 0
+- Temporary report cleanup: PASS
+- Raw secret findings not uploaded
+- Scanner execution errors remain blocking
+
+### Security Status
+
+- Findings baseline: 0
+- Findings blocking gate: DISABLED
+- Production credentials: NOT USED
+- Production source: NOT MODIFIED
+- Ruleset enforcement: DISABLED
+
+### Acceptance
+
+- Scanner implementation: COMPLETE
+- Runtime validation: COMPLETE
+- Pull Request merge: PENDING
+- Final closure: PENDING
+
+### Next
+
+1. Commit baseline evidence.
+2. Push to PR.
+3. Verify all GitHub Actions checks.
+4. Merge PR after review.
+5. Record merge SHA and close B7-005.
+6. Begin B7-006 Dependency Audit.

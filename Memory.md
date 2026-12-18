@@ -401,3 +401,64 @@ Branch: agent/b7-006-dependency-audit
 - Security Blocking Gate: DISABLED
 - Ruleset Enforcement: DISABLED
 - Next Work Package: B7-007 Protected Contract Gate
+
+## B7-007 Protected Contract Detection Implementation
+
+Work Package: B7-007
+Branch: agent/b7-007-protected-contract-gate
+Status: IMPLEMENTED - PENDING GITHUB CI
+
+### Files
+
+- .github/security/protected-paths.json
+- .github/security/check_protected_paths.py
+- .github/security/tests/test_protected_paths.py
+- .github/workflows/security-ci.yml
+
+### Protected Scope
+
+- Protected directories: 17
+- Protected files: 6
+- Root patterns: 1
+- Default owner: @copilotxplorer-coex
+
+### Detection Contract
+
+- Compare PR base SHA and head SHA.
+- Inspect added, modified, deleted, renamed and copied paths.
+- Check both old and new paths for rename/copy.
+- Use trusted base policy when available.
+- Use built-in minimum protected scope for bootstrap.
+- Fail closed on invalid base policy or missing SHA.
+- Report REVIEW_REQUIRED for protected changes.
+- Report NO_PROTECTED_CHANGES otherwise.
+
+### Validation
+
+- Python syntax: PASS
+- YAML parse: PASS
+- CI jobs: 4/4 PASS
+- Checkout security: PASS
+- PR SHA contract: PASS
+- Regression tests: 9/9 PASS
+- GitHub Actions runtime: PENDING
+
+### Security Trust Boundary
+
+- Detection is informational, not approval enforcement.
+- REVIEW_REQUIRED currently returns exit code 0.
+- PR may modify workflow, script or tests.
+- GitHub Ruleset enforcement remains disabled.
+- CODEOWNERS alone does not enforce approval.
+- Required status checks are not yet enforced.
+- Human approval must be validated by trusted GitHub policy.
+- No autonomous merge authorization.
+
+### Next
+
+1. Commit and push implementation.
+2. Run GitHub Actions.
+3. Verify protected-contract-gate result.
+4. Review trust-boundary limitations.
+5. Merge detection foundation after acceptance.
+6. Continue B7-008 Required Status Checks.

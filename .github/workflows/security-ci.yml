@@ -104,3 +104,29 @@ jobs:
           print('Protected paths changed:', protected_files)
           print('INFORMATIONAL ONLY: no approval enforcement in this bootstrap workflow')
           PY
+
+  protected-contract-gate:
+    name: protected-contract-gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Test protected path detection
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m unittest discover -s .github/security/tests -p 'test_*.py' -v
+
+      - name: Detect protected contract changes
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python .github/security/check_protected_paths.py

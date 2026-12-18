@@ -1,0 +1,10 @@
+name: TI-007C2 Negative Enforcement Test
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  harmless:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo 'Negative enforcement test only'

@@ -214,3 +214,34 @@ Legend: `[x]` verified complete; `[ ]` pending; `[~]` implemented/claimed but ne
 ### Next
 
 - [ ] B7-007 Protected Contract Gate
+
+## B7-007 Protected Contract Gate Tracking
+
+- [x] Inspect CODEOWNERS and protected scope
+- [x] Define protected path policy
+- [x] Create detection script
+- [x] Validate bootstrap scope
+- [x] Test rename/delete detection
+- [x] Test policy bypass detection
+- [x] Test invalid policy fail-closed
+- [x] Add permanent regression tests
+- [x] Integrate tests into CI
+- [x] Validate YAML and PR SHA contract
+- [ ] Commit and push
+- [ ] Validate GitHub Actions runtime
+- [ ] Review trust-boundary limitations
+- [ ] Merge detection foundation
+- [ ] Record merge SHA
+- [ ] Close B7-007 detection phase
+
+### Enforcement Pending
+
+- [ ] Trusted approval enforcement
+- [ ] Required status checks
+- [ ] Workflow bypass protection
+- [ ] Enable GitHub Ruleset
+- [ ] Test direct push rejection
+
+### Next Work Package
+
+- [ ] B7-008 Required Status Checks

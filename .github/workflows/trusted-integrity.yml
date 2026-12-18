@@ -1,0 +1,72 @@
+name: Trusted Workflow Integrity
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: trusted-integrity-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  trusted-integrity:
+    name: trusted-integrity
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout trusted base
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify PR integrity using trusted code
+        shell: bash
+        env:
+          TRUSTED_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+
+          echo "=== VERIFY EVENT INPUTS ==="
+
+          [[ "$TRUSTED_BASE_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$PR_HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$PR_NUMBER" =~ ^[0-9]+$ ]]
+
+          test "$(git rev-parse HEAD)" = "$TRUSTED_BASE_SHA"
+
+          echo "=== FETCH PR OBJECTS WITHOUT CHECKOUT ==="
+
+          git fetch --no-tags origin \
+            "refs/pull/${PR_NUMBER}/head"
+
+          FETCHED_HEAD=$(git rev-parse FETCH_HEAD)
+
+          if [ "$FETCHED_HEAD" != "$PR_HEAD_SHA" ]; then
+            echo "ERROR: PR head SHA mismatch"
+            exit 2
+          fi
+
+          echo "=== COMPUTE MERGE BASE ==="
+
+          MERGE_BASE=$(git merge-base \
+            "$TRUSTED_BASE_SHA" "$PR_HEAD_SHA")
+
+          test -n "$MERGE_BASE"
+
+          echo "=== VERIFY TRUSTED SCRIPT ==="
+
+          test -f .github/security/trusted_integrity.py
+
+          echo "=== RUN TRUSTED INTEGRITY ==="
+
+          BASE_SHA="$MERGE_BASE" \
+          HEAD_SHA="$PR_HEAD_SHA" \
+            python3 .github/security/trusted_integrity.py

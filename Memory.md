@@ -731,3 +731,72 @@ Status: IMPLEMENTED - PENDING GITHUB RUNTIME
 
 Do not add trusted-integrity as a required status check
 until bootstrap runtime and maintenance safety are validated.
+
+## TI-008 Trusted Integrity Enforcement Closure
+
+Status: ENFORCED - VALIDATED
+Repository: copilotxplorer-coex/digit-world-engine
+Ruleset: protect-main
+Target: main
+
+### Bootstrap
+
+- PR #20: Merged
+- Source commit: a8a41b1
+- Merge commit: fe02f47
+- Trusted workflow: .github/workflows/trusted-integrity.yml
+- Trusted verifier: .github/security/trusted_integrity.py
+- Regression tests: 12/12 PASS
+
+### Runtime Evidence
+
+- PR #21: Positive runtime PASS, closed without merge
+- PR #22: Negative runtime BLOCKED, closed without merge
+- PR #23: Negative required-check enforcement PASS, closed without merge
+- PR #24: Positive required-check enforcement PASS, closed without merge
+
+### Required Checks
+
+Total: 9
+
+1. python-syntax
+2. regression-baseline
+3. protected-path-report
+4. protected-contract-gate
+5. bandit-baseline
+6. semgrep-baseline
+7. gitleaks-baseline
+8. pip-audit-baseline
+9. trusted-integrity
+
+### Enforcement
+
+- Ruleset protect-main: ACTIVE
+- Require status checks: ENABLED
+- Require branches up to date: ENABLED
+- Trusted check source: GitHub Actions
+- Normal documentation PR: ALLOWED
+- Protected workflow modification PR: BLOCKED
+- Owner bypass: copilotxplorer-coex
+- Bypass mode: Pull requests only
+- Agent bypass: NOT AUTHORIZED
+- Autonomous merge: PROHIBITED
+
+### Maintenance Contract
+
+1. Security infrastructure modifications require owner authorization.
+2. Trusted Integrity remains blocking for ordinary PRs.
+3. Owner must review the complete protected diff.
+4. Existing eight CI checks must pass.
+5. Owner may use pull-request-only bypass for authorized maintenance.
+6. Record PR, reason, commit SHA, and merge SHA.
+7. Verify ruleset and trusted runtime after maintenance.
+8. Never grant bypass credentials to autonomous agents.
+
+### Residual Limitations
+
+- Owner bypass is not limited to security files.
+- Owner must independently validate maintenance changes.
+- Scanner findings may remain informational or non-blocking.
+- Production source protection is governed by separate contracts.
+- Enforcement does not imply that all code is vulnerability-free.

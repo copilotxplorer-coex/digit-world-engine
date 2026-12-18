@@ -7,7 +7,7 @@ Legend: `[x]` verified complete; `[ ]` pending; `[~]` implemented/claimed but ne
 - [x] B7-001 Inspect repository and draft `protect-main` ruleset (created, configured, enforcement DISABLED).
 - [x] B7-002 CODEOWNERS v0.1; merged PR #1 (`04f8d5c` shown in screenshot).
 - [~] B7-003 CI Foundation v0.1.2: 3 checks PASS on PR #2 and user reports merge. Verify merged main SHA and workflow presence. Existing checks: `python-syntax`, `regression-baseline`, `protected-path-report` (report only).
-- [ ] B7-004 Add Bandit and Semgrep scans; baseline findings, fail on new high-severity issues; pin tool versions and keep config protected.
+- [~] B7-004 Bandit/Semgrep baseline workflow prepared (`.github/workflows/security-sast.yml`); pending PR, CI execution, report review and merge. Findings non-blocking in baseline; scanner errors fail. Later enforce new HIGH findings, pin exact Semgrep version and protect config.
 - [ ] B7-005 Add Gitleaks/secret scanning; no secret exposure in CI output.
 - [ ] B7-006 Add dependency audit (pip-audit) with documented dependency manifest and baseline.
 - [ ] B7-007 Replace informational protected-path report with trusted policy/contract gate, enforce required approvals on protected changes and commit SHA.

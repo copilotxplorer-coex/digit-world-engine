@@ -46,9 +46,13 @@ Build a collaborative platform where a single human Project Owner and AI develop
 - For work completion: update `TODO.md` and this `Memory.md` in the SAME PR/commit as relevant changes whenever practical. Include status, commit/PR, test evidence, blockers, next step; do not mark DONE until accepted and merged.
 - These files are planning/handoff documents; GitHub branch protection and trusted CI, not prose, must enforce security.
 
+## B7-004 current change (not yet deployed)
+- Prepared `.github/workflows/security-sast.yml` for Bandit and Semgrep baseline on GitHub-hosted runners. Scanners report JSON findings; findings are non-blocking during baseline, but missing/invalid reports or scanner execution errors fail jobs. Not yet pushed, run, reviewed, or merged.
+- Before enabling blocking security gates: inspect baseline findings, pin Semgrep to a verified exact version, review scanner rules and GitHub Actions permissions.
+
 ## Current work / next action
 - B7-003 CI Foundation: user reports PR #2 merged after three checks passed. First verify latest `origin/main` via a read-only method and confirm `.github/workflows/security-ci.yml` exists on main.
-- Then B7-004 Bandit/Semgrep baseline; B7-005 secret scanning; B7-006 dependency audit; B7-007 real protected-path/contract enforcement; B7-008 required checks; B7-009 enable/test ruleset; B7-010 deny direct main push in safe test.
+- Then validate B7-004 Bandit/Semgrep baseline PR and reports; B7-005 secret scanning; B7-006 dependency audit; B7-007 real protected-path/contract enforcement; B7-008 required checks; B7-009 enable/test ruleset; B7-010 deny direct main push in safe test.
 - Do not enable `protect-main` enforcement until the checks and review policy are actually ready and tested. Verify repo plan/ruleset enforcement behavior.
 - `TODO.md` is the actionable checklist; `ProjectMainProgression.md` remains game-project backlog, not the platform task database.
 

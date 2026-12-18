@@ -182,3 +182,22 @@ Legend: `[x]` verified complete; `[ ]` pending; `[~]` implemented/claimed but ne
 ### Next Work Package
 
 - [ ] B7-007 Protected Contract Gate
+
+## B7-006 Baseline Acceptance
+
+- [x] Dependency audit workflow implemented
+- [x] YAML validation passed
+- [x] GitHub Actions runtime passed
+- [x] Dependency resolution completed
+- [x] Nine packages audited
+- [x] Known vulnerabilities: 0
+- [x] JSON report validated
+- [x] Report artifact uploaded
+- [ ] Commit final baseline evidence
+- [ ] Merge PR
+- [ ] Record merge SHA
+- [ ] Close B7-006
+
+### Next
+
+- [ ] B7-007 Protected Contract Gate

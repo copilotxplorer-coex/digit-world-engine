@@ -489,3 +489,63 @@ Status: IMPLEMENTED - PENDING GITHUB CI
 - CODEOWNERS approval is not yet enforced.
 - Manual workflow execution without PR SHA fails closed.
 - Protected contract changes require trusted GitHub policy enforcement.
+
+## B7-008 Required Status Checks Configuration
+
+Work Package: B7-008
+Ruleset: protect-main
+Target Branch: main
+Status: CONFIGURED - ENFORCEMENT DISABLED
+
+### Required Status Checks
+
+1. python-syntax
+2. regression-baseline
+3. protected-path-report
+4. protected-contract-gate
+5. bandit-baseline
+6. semgrep-baseline
+7. gitleaks-baseline
+8. pip-audit-baseline
+
+All checks use GitHub Actions as the source.
+
+### Status Check Policy
+
+- Require status checks: ENABLED
+- Require branch up-to-date before merging: ENABLED
+- Do not require checks on creation: DISABLED
+- Enforcement status: DISABLED
+
+### Pull Request Policy
+
+- Require pull request: ENABLED
+- Required approvals: 0
+- Dismiss stale approvals: DISABLED
+- Require code owner review: DISABLED
+- Require most recent push approval: DISABLED
+- Require conversation resolution: ENABLED
+
+### Repository Protection
+
+- Target: main
+- Bypass list: EMPTY
+- Restrict deletions: ENABLED
+- Block force pushes: ENABLED
+
+### Security Limitations
+
+- Ruleset enforcement is not active.
+- Protected contract detection is informational.
+- Security baseline findings are non-blocking.
+- No trusted human approval enforcement.
+- Autonomous merge remains prohibited by project policy.
+- Direct push protection has not been tested.
+
+### Next
+
+1. Merge configuration documentation.
+2. Prepare B7-009 Ruleset Enforcement.
+3. Validate required checks on a test PR.
+4. Test direct push rejection.
+5. Review trusted approval architecture.

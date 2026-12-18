@@ -262,3 +262,25 @@ Legend: `[x]` verified complete; `[ ]` pending; `[~]` implemented/claimed but ne
 ### Next
 
 - [ ] B7-008 Required Status Checks
+
+## B7-008 Required Status Checks Tracking
+
+- [x] Inspect existing security workflows
+- [x] Verify eight CI job names
+- [x] Inspect protect-main ruleset
+- [x] Configure eight required checks
+- [x] Select GitHub Actions as check source
+- [x] Enable strict up-to-date checks
+- [x] Configure solo owner review policy
+- [x] Keep ruleset enforcement disabled
+- [ ] Commit and push configuration evidence
+- [ ] Merge documentation PR
+- [ ] Record merge SHA
+- [ ] Close B7-008
+
+### Enforcement Pending
+
+- [ ] B7-009 Activate protect-main
+- [ ] Validate required checks block failing PR
+- [ ] Validate protected contract approval policy
+- [ ] B7-010 Test direct push rejection

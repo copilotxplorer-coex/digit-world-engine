@@ -667,3 +667,67 @@ It reports REVIEW_REQUIRED but does not enforce approval.
 - E06 Runtime Force Push: NOT TESTED
 - Workflow Integrity Remediation: BLOCKED / PENDING
 - B7-009B Security Acceptance: NOT COMPLETE
+
+## TI-004 Trusted Integrity Bootstrap
+
+Work Package: TI-004
+Branch: agent/ti-003-trusted-integrity
+Status: IMPLEMENTED - PENDING GITHUB RUNTIME
+
+### Files
+
+- .github/security/trusted_integrity.py
+- .github/security/tests/test_trusted_integrity.py
+- .github/workflows/trusted-integrity.yml
+
+### Security Architecture
+
+- Trigger: pull_request_target
+- Trusted workflow source: base branch
+- Trusted script source: base checkout
+- Repository permissions: contents: read
+- PR objects fetched without executing PR code
+- No production credentials
+- No deployment
+- No autonomous merge
+
+### Protected Infrastructure
+
+- .github/workflows/
+- .github/security/
+- .github/CODEOWNERS
+
+### Validation
+
+- YAML Parse: PASS
+- Trusted Trigger: PASS
+- Permissions: PASS
+- Trusted Checkout: PASS
+- PR SHA Contract: PASS
+- Python Syntax: PASS
+- Regression Tests: 12/12 PASS
+- GitHub Runtime: PENDING
+
+### Bootstrap Contract
+
+1. Merge trusted workflow into main.
+2. Verify trusted workflow runs from main.
+3. Test normal documentation PR.
+4. Test security workflow tampering.
+5. Verify trusted check blocks tampering.
+6. Design secure maintenance procedure.
+7. Add trusted-integrity to required checks only after acceptance.
+
+### Security Limitations
+
+- Trusted workflow has not run on GitHub.
+- Trusted check is not yet required.
+- Security maintenance authorization is not implemented.
+- Protected source contracts are not yet covered by blocking policy.
+- Existing scanner findings remain non-blocking.
+- Autonomous merge remains prohibited.
+
+### Critical Decision
+
+Do not add trusted-integrity as a required status check
+until bootstrap runtime and maintenance safety are validated.

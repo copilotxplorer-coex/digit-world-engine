@@ -319,3 +319,40 @@ Legend: `[x]` verified complete; `[ ]` pending; `[~]` implemented/claimed but ne
 - [ ] Design trusted security verification architecture
 - [ ] Implement trusted workflow integrity protection
 - [ ] Run negative tests before security acceptance
+
+## TI-004 Trusted Integrity Tracking
+
+### Completed
+
+- [x] Define trusted integrity contract
+- [x] Create trusted verification script
+- [x] Run 12 isolated regression tests
+- [x] Add permanent regression tests
+- [x] Create trusted-integrity workflow
+- [x] Validate YAML and permissions
+- [x] Validate trusted checkout contract
+
+### Pending
+
+- [ ] Commit and push bootstrap implementation
+- [ ] Verify existing eight required checks
+- [ ] Merge bootstrap PR
+- [ ] Record bootstrap merge SHA
+- [ ] Test trusted workflow on GitHub
+- [ ] Test normal documentation PR
+- [ ] Retest E07 workflow tampering
+- [ ] Design secure maintenance authorization
+- [ ] Add trusted-integrity as required check
+- [ ] Verify trusted enforcement
+
+### Security Blockers
+
+- [ ] Trusted workflow runtime not verified
+- [ ] Security maintenance procedure not approved
+- [ ] Protected contract human authorization not enforced
+
+### Restrictions
+
+- Autonomous merge: PROHIBITED
+- protect-main: ACTIVE
+- Existing eight required checks: ENABLED

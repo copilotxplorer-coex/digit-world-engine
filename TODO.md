@@ -284,3 +284,38 @@ Legend: `[x]` verified complete; `[ ]` pending; `[~]` implemented/claimed but ne
 - [ ] Validate required checks block failing PR
 - [ ] Validate protected contract approval policy
 - [ ] B7-010 Test direct push rejection
+
+## B7-009B Protection Test Tracking
+
+### Completed Tests
+
+- [x] E01 Positive Merge - PASS
+- [x] E02 Failed Required Check - PASS
+- [x] E03 Missing Required Check - PASS
+- [x] E04 Strict Up-to-date Checks - PASS
+- [x] E05 Direct Push Rejection - PASS
+- [x] E06 Force Push Configuration - VERIFIED
+- [x] E07 Workflow Tampering - BYPASS CONFIRMED
+- [x] Close E07 PR #18 without merge
+- [x] Delete E07 remote test branch
+
+### Security Blockers
+
+- [ ] BLOCKER: Trusted workflow integrity enforcement
+- [ ] BLOCKER: Protected contract human authorization enforcement
+- [ ] Prevent PR-controlled workflow logic from satisfying trusted gates
+- [ ] Validate trusted gate against workflow tampering
+- [ ] Confirm no autonomous merge privileges
+
+### Remaining Evidence
+
+- [ ] E06 Force Push runtime validation, only if safely feasible
+- [ ] Archive final protection evidence
+- [ ] Merge Memory.md and TODO.md evidence PR
+- [ ] Record documentation merge SHA
+
+### Next Work Package
+
+- [ ] Design trusted security verification architecture
+- [ ] Implement trusted workflow integrity protection
+- [ ] Run negative tests before security acceptance

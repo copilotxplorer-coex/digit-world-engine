@@ -356,3 +356,33 @@ Legend: `[x]` verified complete; `[ ]` pending; `[~]` implemented/claimed but ne
 - Autonomous merge: PROHIBITED
 - protect-main: ACTIVE
 - Existing eight required checks: ENABLED
+
+## TI-008 Trusted Integrity Closure
+
+### Completed
+
+- [x] TI-003 Trusted integrity verifier
+- [x] TI-003 Permanent regression tests: 12/12
+- [x] TI-004 Trusted workflow bootstrap
+- [x] TI-005A Positive runtime validation
+- [x] TI-005B Negative runtime validation
+- [x] TI-005 Cleanup
+- [x] TI-006 Owner-controlled maintenance authorization
+- [x] TI-007 Required checks: 9
+- [x] TI-007 Negative enforcement validation
+- [x] TI-007 Positive enforcement validation
+- [x] TI-007 Test PR cleanup
+
+### Final State
+
+- Trusted Integrity Gate: ENFORCED
+- protect-main: ACTIVE
+- Required checks: 9
+- Owner bypass: Pull requests only
+- Autonomous merge: PROHIBITED
+
+### Follow-up
+
+- [ ] Merge TI-008 documentation PR after 9/9 checks pass
+- [ ] Record TI-008 merge SHA
+- [ ] Continue remaining security roadmap separately

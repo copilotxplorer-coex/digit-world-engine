@@ -1,0 +1,10 @@
+name: TI-005B Negative Test
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  harmless:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo 'TI-005B test only'

@@ -245,3 +245,20 @@ Legend: `[x]` verified complete; `[ ]` pending; `[~]` implemented/claimed but ne
 ### Next Work Package
 
 - [ ] B7-008 Required Status Checks
+
+## B7-007 Detection Foundation Closure
+
+- [x] Protected path policy implemented
+- [x] Detection script implemented
+- [x] Regression tests 9/9 passed locally
+- [x] CI workflow integration merged
+- [x] PR #10 merged
+- [x] Merge commit recorded
+- [ ] Verify GitHub Actions runtime evidence
+- [ ] Enable trusted approval enforcement
+- [ ] Enforce required status checks
+- [ ] Validate workflow bypass protection
+
+### Next
+
+- [ ] B7-008 Required Status Checks

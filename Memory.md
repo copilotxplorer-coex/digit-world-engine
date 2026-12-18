@@ -462,3 +462,30 @@ Status: IMPLEMENTED - PENDING GITHUB CI
 4. Review trust-boundary limitations.
 5. Merge detection foundation after acceptance.
 6. Continue B7-008 Required Status Checks.
+
+## B7-007 Detection Foundation Closure
+
+- Status: DONE (Detection Foundation Only)
+- Pull Request: #10
+- Source Commit: 73a15b3
+- Merge Commit: 6c334aa
+- Protected Directories: 17
+- Protected Files: 6
+- Root Patterns: 1
+- Local Regression Tests: 9/9 PASS
+- Python Syntax: PASS
+- YAML Static Validation: PASS
+- GitHub Actions Runtime: NOT VERIFIED
+- Trusted Approval Enforcement: PENDING
+- Required Status Checks: PENDING
+- GitHub Ruleset Enforcement: DISABLED
+- Autonomous Merge: NOT AUTHORIZED
+- Next Work Package: B7-008 Required Status Checks
+
+### Remaining Security Risks
+
+- PR can modify detection workflow, script and tests.
+- REVIEW_REQUIRED does not block merge.
+- CODEOWNERS approval is not yet enforced.
+- Manual workflow execution without PR SHA fails closed.
+- Protected contract changes require trusted GitHub policy enforcement.

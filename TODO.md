@@ -142,3 +142,16 @@ Legend: `[x]` verified complete; `[ ]` pending; `[~]` implemented/claimed but ne
 ### Next
 
 - [ ] B7-006 Dependency Audit
+
+## B7-005 Closure Confirmed
+
+- [x] B7-005 Secret Scanning
+- [x] Gitleaks baseline established
+- [x] GitHub Actions runtime validated
+- [x] Zero findings recorded
+- [x] PR #6 merged
+- [x] Merge evidence recorded
+
+### Next
+
+- [ ] B7-006 Dependency Audit

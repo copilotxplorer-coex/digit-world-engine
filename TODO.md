@@ -73,3 +73,28 @@ Legend: `[x]` verified complete; `[ ]` pending; `[~]` implemented/claimed but ne
 - [~] B7-004 Semgrep compatibility fix:
   setuptools==80.9.0 + semgrep==1.100.0.
   Awaiting GitHub Actions verification.
+
+## B7-004 Finalization Tracking
+
+- [x] Bandit scanner execution
+- [x] Semgrep scanner execution
+- [x] Python syntax verification
+- [x] Regression baseline verification
+- [x] Protected path reporting
+- [x] Bandit findings classification
+- [x] Semgrep findings summary
+- [x] Record security baseline evidence
+- [ ] Merge PR #4 into main
+- [ ] Confirm merge commit and update project memory
+
+### Security Follow-up
+
+- [ ] Review five B310 production findings
+- [ ] Review one B608 production finding
+- [ ] Review 26 B608 test findings
+- [ ] Implement fingerprint-based new-finding gate
+- [ ] Enable security blocking only after validation
+
+### Next Work Package
+
+- [ ] B7-005 Secret Scanning

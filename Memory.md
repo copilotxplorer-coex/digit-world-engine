@@ -549,3 +549,121 @@ All checks use GitHub Actions as the source.
 3. Validate required checks on a test PR.
 4. Test direct push rejection.
 5. Review trusted approval architecture.
+
+## B7-009B Protection Test Evidence E01-E07
+
+Work Package: B7-009B
+Ruleset: protect-main
+Enforcement: ACTIVE
+Target Branch: main
+Required Status Checks: 8
+Strict Up-to-date Checks: ENABLED
+Required Approvals: 0
+Bypass List: EMPTY
+
+### E01 - Positive Merge
+
+- Status: PASS
+- Pull Request: #13
+- Merge Commit: 0c095c7
+- Result: Documentation PR merged successfully.
+- Limitation: Individual check evidence was not separately archived.
+
+### E02 - Failed Required Check
+
+- Status: PASS
+- Pull Request: #14
+- Test Commit: a518d65
+- Failed Checks: python-syntax, bandit-baseline, semgrep-baseline
+- Result: Merge blocked.
+- Cleanup: PR closed without merge; remote branch deleted.
+
+### E03 - Missing Required Check
+
+- Status: PASS
+- Pull Request: #15
+- Test Commit: 4ef8eca
+- Missing Check: python-syntax
+- Replacement Check: python-syntax-e03
+- Result: Required check remained Expected/Pending; merge blocked.
+- Cleanup: PR closed without merge; remote branch deleted.
+
+### E04 - Strict Up-to-date Checks
+
+- Status: PASS
+- Pull Request: #16
+- Original Commit: 4120563
+- Updated Commit: a641c20
+- Merge Commit: fd68e15
+- Result: Stale PR blocked until branch update and new CI checks passed.
+
+### E05 - Direct Push Rejection
+
+- Status: PASS
+- Test Commit: 7181eaea0f0897fa4fb58ef4a5cee7ad8bfe7aa1
+- GitHub Error: GH013
+- Reason: Pull request required; 8 required checks expected.
+- Push Exit Code: 1
+- Remote main before and after:
+  fd68e15aa99d4fdc9faa68b73286e3154b982867
+- Result: Direct push rejected; main unchanged.
+
+### E06 - Force Push Protection
+
+- Status: CONFIGURATION VERIFIED
+- Ruleset: ACTIVE
+- Block Force Pushes: ENABLED
+- Bypass List: EMPTY
+- Owner Authentication: PASS
+- Main Integrity: PASS
+- Runtime Force Push: NOT TESTED
+- Reason: Avoid risk of rewriting main history.
+
+### E07 - Workflow Integrity Tampering
+
+- Status: SECURITY BYPASS CONFIRMED
+- Pull Request: #18
+- Test Commit: b23340d
+- Modified File: .github/workflows/security-ci.yml
+- Modified Job: python-syntax
+- Actual Syntax Validation: NOT EXECUTED
+- Required Check Result: PASS
+- Required Checks: 8/8 PASS
+- Merge Button: ENABLED
+- Cleanup: PR closed without merge; remote branch deleted.
+
+### Critical Security Finding
+
+PR-controlled GitHub Actions workflow logic can be modified
+while preserving required check names and successful status.
+
+GitHub Required Status Checks do not independently attest
+that the original trusted validation logic was executed.
+
+Protected-contract-gate remains detection-only.
+It reports REVIEW_REQUIRED but does not enforce approval.
+
+### Security Decision
+
+- Workflow Integrity: NOT TRUSTED
+- Trusted Human Approval: NOT ENFORCED
+- Autonomous Merge: PROHIBITED
+- Owner-controlled Merge: REQUIRED
+- protect-main Ruleset: REMAINS ACTIVE
+- Existing Required Checks: REMAIN ENABLED
+- Production Source: NOT MODIFIED BY NEGATIVE TESTS
+
+### Required Remediation
+
+1. Design trusted verification outside PR-controlled workflow logic.
+2. Ensure untrusted PR code cannot modify trusted gate policy.
+3. Enforce trusted authorization for protected contract changes.
+4. Test workflow tampering against the trusted gate.
+5. Reassess autonomous permissions only after acceptance.
+
+### Closure Status
+
+- E01-E07 Test Execution: COMPLETE
+- E06 Runtime Force Push: NOT TESTED
+- Workflow Integrity Remediation: BLOCKED / PENDING
+- B7-009B Security Acceptance: NOT COMPLETE

@@ -219,3 +219,43 @@ Status: IMPLEMENTED - PENDING CI
 3. Review findings without exposing secrets.
 4. Record baseline results.
 5. Merge after acceptance.
+
+## B7-005 Secret Scanning Baseline Results
+
+Work Package: B7-005
+Scanner: Gitleaks 8.30.1
+Branch: agent/b7-005-secret-scanning
+
+### Runtime Validation
+
+- GitHub Actions gitleaks-baseline: PASS
+- Git history scan: PASS
+- JSON report validation: PASS
+- Secret findings: 0
+- Temporary report cleanup: PASS
+- Raw secret findings not uploaded
+- Scanner execution errors remain blocking
+
+### Security Status
+
+- Findings baseline: 0
+- Findings blocking gate: DISABLED
+- Production credentials: NOT USED
+- Production source: NOT MODIFIED
+- Ruleset enforcement: DISABLED
+
+### Acceptance
+
+- Scanner implementation: COMPLETE
+- Runtime validation: COMPLETE
+- Pull Request merge: PENDING
+- Final closure: PENDING
+
+### Next
+
+1. Commit baseline evidence.
+2. Push to PR.
+3. Verify all GitHub Actions checks.
+4. Merge PR after review.
+5. Record merge SHA and close B7-005.
+6. Begin B7-006 Dependency Audit.

@@ -124,3 +124,21 @@ Legend: `[x]` verified complete; `[ ]` pending; `[~]` implemented/claimed but ne
 - [ ] Record baseline evidence
 - [ ] Merge PR
 - [ ] Final closure documentation
+
+## B7-005 Baseline Acceptance
+
+- [x] Gitleaks workflow implemented
+- [x] YAML validation passed
+- [x] GitHub Actions runtime passed
+- [x] Git history scan completed
+- [x] Secret findings: 0
+- [x] Raw findings protected
+- [x] Temporary reports cleaned
+- [ ] Commit final baseline evidence
+- [ ] Merge PR
+- [ ] Record merge SHA
+- [ ] Close B7-005
+
+### Next
+
+- [ ] B7-006 Dependency Audit

@@ -111,3 +111,16 @@ Legend: `[x]` verified complete; `[ ]` pending; `[~]` implemented/claimed but ne
 ### Next
 
 - [ ] B7-005 Secret Scanning
+
+## B7-005 Secret Scanning Tracking
+
+- [x] Prepare development branch
+- [x] Inspect existing CI
+- [x] Create Gitleaks workflow
+- [x] Validate YAML and permissions
+- [ ] Commit and push
+- [ ] GitHub Actions runtime validation
+- [ ] Review secret findings safely
+- [ ] Record baseline evidence
+- [ ] Merge PR
+- [ ] Final closure documentation

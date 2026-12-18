@@ -1,0 +1,149 @@
+name: Security Dependency Audit Baseline
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependency-audit-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pip-audit-baseline:
+    name: pip-audit-baseline
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Verify dependency manifest
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          test -f requirements-tui.txt
+
+          EXPECTED="c19934e6e66f67f00b53f33d2b0541d5a32b7786b146b2a993e011ed41b1d9d3"
+
+          ACTUAL=$(sha256sum requirements-tui.txt | cut -d ' ' -f 1)
+
+          if [ "$ACTUAL" != "$EXPECTED" ]; then
+            echo "ERROR: Dependency manifest changed"
+            exit 1
+          fi
+
+          echo "Dependency manifest verification: PASS"
+
+      - name: Install pip-audit
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          python -m pip install 'pip-audit==2.10.1'
+
+          python -m pip_audit --version
+
+      - name: Audit application dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          mkdir -p reports
+
+          set +e
+
+          python -m pip_audit \
+            --requirement requirements-tui.txt \
+            --format json \
+            --output reports/dependency-audit.json \
+            --progress-spinner off
+
+          RC=$?
+
+          set -e
+
+          echo "=== VALIDATE AUDIT RESULT ==="
+
+          python - "$RC" <<'PY'
+          import json
+          import pathlib
+          import sys
+
+          rc = int(sys.argv[1])
+          path = pathlib.Path("reports/dependency-audit.json")
+
+          if rc not in (0, 1):
+              raise SystemExit(
+                  f"ERROR: pip-audit execution failed: exit {rc}"
+              )
+
+          if not path.is_file():
+              raise SystemExit(
+                  "ERROR: Dependency audit JSON missing"
+              )
+
+          try:
+              data = json.loads(path.read_text())
+          except (OSError, ValueError):
+              raise SystemExit(
+                  "ERROR: Invalid dependency audit JSON"
+              )
+
+          deps = data.get("dependencies")
+
+          if not isinstance(deps, list) or not deps:
+              raise SystemExit(
+                  "ERROR: Missing audited dependencies"
+              )
+
+          findings = 0
+          packages = 0
+
+          for dep in deps:
+              if not isinstance(dep, dict):
+                  raise SystemExit(
+                      "ERROR: Invalid dependency entry"
+                  )
+
+              vulns = dep.get("vulns")
+
+              if not isinstance(vulns, list):
+                  raise SystemExit(
+                      "ERROR: Missing vulnerability data"
+                  )
+
+              packages += 1
+              findings += len(vulns)
+
+          if (rc == 0 and findings != 0) or \
+             (rc == 1 and findings == 0):
+              raise SystemExit(
+                  "ERROR: Audit exit/report mismatch"
+              )
+
+          print(f"Audited packages: {packages}")
+          print(f"Dependency vulnerabilities: {findings}")
+          print("Baseline only: findings are NOT a merge gate")
+          PY
+
+      - name: Upload dependency audit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dependency-audit-baseline-report
+          path: reports/dependency-audit.json
+          if-no-files-found: warn
+          retention-days: 7

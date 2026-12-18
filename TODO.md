@@ -155,3 +155,30 @@ Legend: `[x]` verified complete; `[ ]` pending; `[~]` implemented/claimed but ne
 ### Next
 
 - [ ] B7-006 Dependency Audit
+
+## B7-006 Dependency Audit Tracking
+
+- [x] Prepare development branch
+- [x] Inspect dependency manifests
+- [x] Define application audit scope
+- [x] Verify manifest SHA-256
+- [x] Create pip-audit workflow
+- [x] Enable transitive dependency resolution
+- [x] Validate YAML and permissions
+- [ ] Commit and push workflow
+- [ ] Validate GitHub Actions runtime
+- [ ] Review dependency vulnerabilities
+- [ ] Record baseline evidence
+- [ ] Merge PR
+- [ ] Record merge SHA
+- [ ] Close B7-006
+
+### Follow-up
+
+- [ ] Audit CI tooling dependencies separately
+- [ ] Evaluate reproducible dependency locking
+- [ ] Implement new-vulnerability blocking policy
+
+### Next Work Package
+
+- [ ] B7-007 Protected Contract Gate

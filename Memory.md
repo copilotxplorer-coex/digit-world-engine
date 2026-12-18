@@ -275,3 +275,64 @@ Branch: agent/b7-005-secret-scanning
 - Security Blocking Gate: DISABLED
 - Ruleset Enforcement: DISABLED
 - Next Work Package: B7-006 Dependency Audit
+
+## B7-006 Dependency Audit Implementation
+
+Work Package: B7-006
+Branch: agent/b7-006-dependency-audit
+Status: IMPLEMENTED - PENDING CI
+
+### Scanner
+
+- pip-audit: 2.10.1
+- Python: 3.12
+- Execution: GitHub-hosted Runner
+- Workflow: .github/workflows/security-dependencies.yml
+
+### Dependency Scope
+
+- Manifest: requirements-tui.txt
+- Direct dependency: textual>=0.80,<2
+- Transitive dependency resolution: ENABLED
+- Dependency versions: Resolved at CI execution time
+- Lockfile: NOT AVAILABLE
+
+Manifest SHA-256:
+c19934e6e66f67f00b53f33d2b0541d5a32b7786b146b2a993e011ed41b1d9d3
+
+### Security Controls
+
+- Repository permissions: contents: read
+- Checkout credentials persistence: DISABLED
+- Pull request trigger: ENABLED
+- Production credentials: NOT USED
+- Production source: NOT MODIFIED
+- Dependency auto-fix: DISABLED
+- Findings blocking gate: DISABLED
+- Scanner execution errors: BLOCKING
+
+### Validation
+
+- YAML Parse: PASS
+- Permissions: PASS
+- Dependency Resolution: STATIC CHECK PASS
+- Scanner Error Handling: STATIC CHECK PASS
+- GitHub Actions Runtime: PENDING
+- Vulnerability Findings Review: PENDING
+
+### Limitations
+
+- No dependency lockfile exists.
+- Audit results depend on versions resolved during CI.
+- CI tooling dependencies are outside the initial audit scope.
+- Results do not certify the production environment.
+- Findings must be reviewed before enabling blocking gates.
+
+### Next Steps
+
+1. Commit and push workflow.
+2. Run GitHub Actions.
+3. Review vulnerability findings.
+4. Record dependency audit baseline.
+5. Merge PR after acceptance.
+6. Close B7-006 and begin B7-007.

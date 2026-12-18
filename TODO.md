@@ -98,3 +98,16 @@ Legend: `[x]` verified complete; `[ ]` pending; `[~]` implemented/claimed but ne
 ### Next Work Package
 
 - [ ] B7-005 Secret Scanning
+
+## B7-004 Closure Confirmed
+
+- [x] B7-004 Security SAST Baseline
+- [x] Bandit baseline established
+- [x] Semgrep baseline established
+- [x] Security findings documented
+- [x] PR #4 merged
+- [x] Final closure recorded
+
+### Next
+
+- [ ] B7-005 Secret Scanning

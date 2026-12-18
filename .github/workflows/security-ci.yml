@@ -13,8 +13,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  python-syntax:
-    name: python-syntax
+  python-syntax-e03:
+    name: python-syntax-e03
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

@@ -69,3 +69,7 @@ Legend: `[x]` verified complete; `[ ]` pending; `[~]` implemented/claimed but ne
 3. Update checkboxes and blockers here; update `Memory.md` with exact progress, decisions and next action.
 4. Commit documentation updates alongside task changes when possible; push branch, open PR, review and merge under rules.
 5. Mark DONE only after acceptance/merge evidence; if blocked, record why and the question/approval needed.
+
+- [~] B7-004 Semgrep compatibility fix:
+  setuptools==80.9.0 + semgrep==1.100.0.
+  Awaiting GitHub Actions verification.

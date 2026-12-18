@@ -65,3 +65,13 @@ Build a collaborative platform where a single human Project Owner and AI develop
 - Remaining risks/blockers:
 - Next eligible work:
 - Update `TODO.md` statuses and this handoff; commit and push through branch + PR; do not bypass gates.
+
+## B7-004 Semgrep Compatibility Fix
+
+- Semgrep 1.100.0 failed on GitHub Actions.
+- Error: ModuleNotFoundError: No module named pkg_resources.
+- Root cause: Legacy OpenTelemetry dependency requires pkg_resources.
+- Fix: Pin setuptools==80.9.0 alongside semgrep==1.100.0.
+- Scope: GitHub Actions workflow only.
+- Status: Pending CI verification.
+- Next: Push PR #4 and inspect Bandit/Semgrep baseline results.

@@ -73,7 +73,7 @@ jobs:
         with:
           python-version: '3.12'
       - name: Install Semgrep
-        run: python -m pip install 'semgrep==1.100.0'
+        run: python -m pip install 'setuptools==80.9.0' 'semgrep==1.100.0'
       - name: Scan Python rules (baseline, findings non-blocking)
         shell: bash
         run: |

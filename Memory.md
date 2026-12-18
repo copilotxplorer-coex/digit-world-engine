@@ -46,9 +46,13 @@ Build a collaborative platform where a single human Project Owner and AI develop
 - For work completion: update `TODO.md` and this `Memory.md` in the SAME PR/commit as relevant changes whenever practical. Include status, commit/PR, test evidence, blockers, next step; do not mark DONE until accepted and merged.
 - These files are planning/handoff documents; GitHub branch protection and trusted CI, not prose, must enforce security.
 
+## B7-004 current change (not yet deployed)
+- Prepared `.github/workflows/security-sast.yml` for Bandit and Semgrep baseline on GitHub-hosted runners. Scanners report JSON findings; findings are non-blocking during baseline, but missing/invalid reports or scanner execution errors fail jobs. Not yet pushed, run, reviewed, or merged.
+- Before enabling blocking security gates: inspect baseline findings, pin Semgrep to a verified exact version, review scanner rules and GitHub Actions permissions.
+
 ## Current work / next action
 - B7-003 CI Foundation: user reports PR #2 merged after three checks passed. First verify latest `origin/main` via a read-only method and confirm `.github/workflows/security-ci.yml` exists on main.
-- Then B7-004 Bandit/Semgrep baseline; B7-005 secret scanning; B7-006 dependency audit; B7-007 real protected-path/contract enforcement; B7-008 required checks; B7-009 enable/test ruleset; B7-010 deny direct main push in safe test.
+- Then validate B7-004 Bandit/Semgrep baseline PR and reports; B7-005 secret scanning; B7-006 dependency audit; B7-007 real protected-path/contract enforcement; B7-008 required checks; B7-009 enable/test ruleset; B7-010 deny direct main push in safe test.
 - Do not enable `protect-main` enforcement until the checks and review policy are actually ready and tested. Verify repo plan/ruleset enforcement behavior.
 - `TODO.md` is the actionable checklist; `ProjectMainProgression.md` remains game-project backlog, not the platform task database.
 
@@ -61,3 +65,97 @@ Build a collaborative platform where a single human Project Owner and AI develop
 - Remaining risks/blockers:
 - Next eligible work:
 - Update `TODO.md` statuses and this handoff; commit and push through branch + PR; do not bypass gates.
+
+## B7-004 Semgrep Compatibility Fix
+
+- Semgrep 1.100.0 failed on GitHub Actions.
+- Error: ModuleNotFoundError: No module named pkg_resources.
+- Root cause: Legacy OpenTelemetry dependency requires pkg_resources.
+- Fix: Pin setuptools==80.9.0 alongside semgrep==1.100.0.
+- Scope: GitHub Actions workflow only.
+- Status: Pending CI verification.
+- Next: Push PR #4 and inspect Bandit/Semgrep baseline results.
+
+## B7-004 Security Baseline Finalization
+
+Date: 2026-12-18
+Work Package: B7-004
+Pull Request: #4
+Branch: agent/b7-004-security-sast
+
+### Scanner Versions
+
+- Bandit: 1.9.2
+- Semgrep: 1.100.0
+- setuptools: 80.9.0
+- Python: 3.12
+- Execution: GitHub-hosted Runner
+
+### Validation
+
+- python-syntax: PASS
+- regression-baseline: PASS
+- protected-path-report: PASS
+- bandit-baseline: PASS
+- semgrep-baseline: PASS
+
+### Security Findings
+
+Bandit total: 751
+
+- HIGH: 0
+- MEDIUM: 32
+- LOW: 719
+
+Semgrep findings: 0
+
+### Medium Findings
+
+- B310 URL scheme handling: 5
+- B608 SQL construction: 27
+
+B608 distribution:
+
+- Production source: 1
+- Test files: 26
+
+### Priority Security Review
+
+1. region_runtime/http_peer.py:121
+2. region_runtime/worker_gateway.py:211
+3. digit_world/runtime_bridge.py:36
+4. digit_world/cli.py:198
+5. digit_world/tui_client.py:57
+6. digit_world/core.py:121
+
+### Security Decisions
+
+- Existing findings are recorded, not suppressed.
+- Scanner findings are currently non-blocking.
+- No production source modifications in this work package.
+- Detailed vulnerability validation remains pending.
+- No finding is accepted as safe solely because CI passed.
+- No automatic merge or deployment.
+- Security blocking gates remain disabled.
+
+### Acceptance Evidence
+
+- GitHub Actions: 5 checks passed.
+- Bandit JSON report reviewed for finding classification.
+- Semgrep baseline reported zero findings.
+- Baseline is not a security certification.
+
+### Remaining Work
+
+- Review six production-source findings.
+- Preserve scanner artifacts and associate them with the PR commit.
+- Implement new-finding detection before blocking enforcement.
+- Continue B7-005 Secret Scanning after B7-004 merge.
+
+### Status
+
+- Scanner execution: PASS
+- Baseline classification: COMPLETE
+- Vulnerability remediation: PENDING
+- PR #4: PENDING MERGE
+- B7-004 closure: PENDING MERGE

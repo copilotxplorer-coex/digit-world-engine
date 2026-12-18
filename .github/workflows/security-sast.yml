@@ -1,0 +1,100 @@
+name: Security SAST Baseline
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sast-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  bandit-baseline:
+    name: bandit-baseline
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Bandit
+        run: python -m pip install 'bandit==1.9.2'
+      - name: Scan tracked Python files (baseline, findings non-blocking)
+        shell: bash
+        run: |
+          mkdir -p reports
+          python - <<'PY'
+          import json, pathlib, subprocess, sys
+          files = [p.decode('utf-8', 'surrogateescape') for p in
+                   subprocess.check_output(['git', 'ls-files', '-z', '--', '*.py']).split(b'\0') if p]
+          if not files:
+              raise SystemExit('No tracked Python files found')
+          result = subprocess.run(['bandit', '-f', 'json', '-o', 'reports/bandit.json', *files])
+          path = pathlib.Path('reports/bandit.json')
+          if not path.is_file():
+              raise SystemExit('Bandit did not produce JSON')
+          report = json.loads(path.read_text())
+          if 'results' not in report or report.get('errors'):
+              raise SystemExit(f'Bandit scan incomplete: {report.get("errors")}')
+          if result.returncode not in (0, 1):
+              raise SystemExit(f'Bandit failed: exit {result.returncode}')
+          counts = {}
+          for finding in report['results']:
+              level = finding.get('issue_severity', 'UNKNOWN')
+              counts[level] = counts.get(level, 0) + 1
+          print(f'Bandit baseline findings: {len(report["results"])}; severities: {counts}')
+          print('Baseline only: findings are NOT yet a merge gate')
+          PY
+      - name: Upload Bandit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bandit-baseline-report
+          path: reports/bandit.json
+          if-no-files-found: warn
+          retention-days: 7
+
+  semgrep-baseline:
+    name: semgrep-baseline
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Semgrep
+        run: python -m pip install 'setuptools==80.9.0' 'semgrep==1.100.0'
+      - name: Scan Python rules (baseline, findings non-blocking)
+        shell: bash
+        run: |
+          mkdir -p reports
+          semgrep scan --strict --config p/python --metrics=off --json --json-output reports/semgrep.json .
+          python - <<'PY'
+          import json, pathlib
+          p = pathlib.Path('reports/semgrep.json')
+          if not p.is_file():
+              raise SystemExit('Semgrep did not produce JSON')
+          data = json.loads(p.read_text())
+          if 'results' not in data or data.get('errors'):
+              raise SystemExit(f'Semgrep scan incomplete: {data.get("errors")}')
+          print(f'Semgrep baseline findings: {len(data["results"])}')
+          print('Baseline only: findings are NOT yet a merge gate')
+          PY
+      - name: Upload Semgrep report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: semgrep-baseline-report
+          path: reports/semgrep.json
+          if-no-files-found: warn
+          retention-days: 7

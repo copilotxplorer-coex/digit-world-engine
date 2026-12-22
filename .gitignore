@@ -21,3 +21,27 @@ __pycache__/
 *.db
 *.db-wal
 *.db-shm
+
+# B6-001C Secret Protection
+
+# Environment files
+.env
+.env.*
+!.env.example
+!.env.sample
+
+# Credentials
+secrets.json
+credentials.json
+*.secret
+*.pem
+*.key
+
+# SSH private keys
+id_rsa
+id_ed25519
+id_ecdsa
+id_dsa
+
+# Local OpenRouter credentials
+config/openrouter.env

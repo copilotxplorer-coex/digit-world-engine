@@ -800,3 +800,31 @@ Total: 9
 - Scanner findings may remain informational or non-blocking.
 - Production source protection is governed by separate contracts.
 - Enforcement does not imply that all code is vulnerability-free.
+
+## B6-002 Controller and Coding Pilot Checkpoint
+
+Status: B6-002H.1 owner-reviewed pilot PASS; B6-003 NOT STARTED.
+Scope: Collaborative Autonomous Developer; VPS CentOS Stream 10, Python 3.12, Aider 0.86.2, LiteLLM 1.81.10.
+Coding model: openrouter/qwen/qwen3-coder-next. OpenRouter key remains outside the repository in /opt/ai-developer/config/openrouter.env (600, ai-developer). Do not record its value.
+
+### Verified evidence (VPS)
+- B6-002B Controller Core/SQLite state machine: 7/7 unit tests PASS.
+- B6-002C/D/E Task Validator, Aider Adapter prototype, path verifier: 4/4 unit tests PASS; adapter/verifier are not complete sandbox or security enforcement.
+- B6-002F.1 Simulation: 4/4 unit tests PASS; E2E simulation PASS (6 audit events, 1 simulated attempt, simulated AWAITING_REVIEW). No actual Aider call or real review in simulation.
+- B6-002F.2 Audit/Recovery: 6/6 unit tests PASS; interrupted RUNNING/VERIFYING detection, no automatic retry. Operator confirmation is not authenticated yet.
+- Total component/simulation/recovery unit tests: 21/21 PASS on VPS.
+- B6-002G.1 Aider CLI flags supported; G.2 offline dry-run PASS.
+- Initial Aider dry-run timed out at 60 seconds; OpenRouter Activity showed no request for that attempt. Direct HTTPS /models HTTP 200; authenticated /auth/key HTTP 200; direct chat completion HTTP 200 in 1.56s (13 prompt, 2 completion tokens).
+- Non-interactive Aider dry-run with --yes and stdin /dev/null: exit 0 in 7s; unchanged source, zero commits. Root cause of earlier timeout not conclusively isolated.
+- B6-002H.1 controlled coding pilot in separate persistent workspace /opt/ai-developer/workspace/b6-002h1-pilot: Aider exit 0 in 9s; math_utils.py unchanged by SHA-256; tests/test_math.py changed; 2/2 unittest methods PASS; 10 assertions covering positive, negative and zero operands; zero commits.
+- Aider generated .aider.chat.history.md, .aider.input.history, .aider.tags.cache.v4/cache.db and .gitignore containing .aider*. Metadata reviewed; raw histories not inspected for secrets. Persistent pilot workspace retained for owner inspection.
+
+### Security and boundaries
+- TI-008 trusted integrity closure merged via PR #25 (merge SHA f420165). protect-main had 9 required checks, including trusted-integrity, with owner-only pull-request bypass; autonomous merge remains PROHIBITED.
+- B6-001C .gitignore secret-protection change committed as 5783c64 and merged according to owner confirmation; merge SHA not recorded here.
+- Current practical-security Level 1 is supervised only. The ai-developer UID can still access its own OpenRouter .env; no strong credential isolation or unattended coding authorization.
+- No autonomous commit, push, merge, deploy, or production changes permitted.
+- B6-002 pilot was manually orchestrated, NOT an integrated Controller-to-Aider-to-Verification pipeline. The pilot's tests were manually executed and reviewed.
+
+### Next milestone
+B6-003 Integrated Agent Execution: task JSON -> validator -> separate workspace -> Aider -> strict changed-file/metadata verification -> allowlisted tests -> audit -> owner review. Fail closed on unexpected files, ignored/untracked changes, process interruption, or missing evidence. No automatic merge/deploy.

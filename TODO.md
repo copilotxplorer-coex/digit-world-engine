@@ -386,3 +386,19 @@ Legend: `[x]` verified complete; `[ ]` pending; `[~]` implemented/claimed but ne
 - [ ] Merge TI-008 documentation PR after 9/9 checks pass
 - [ ] Record TI-008 merge SHA
 - [ ] Continue remaining security roadmap separately
+
+## B6-002 Controller and Coding Pilot Checkpoint
+
+- [x] B6-002A Controller contract/state-machine design v0.1
+- [x] B6-002B Controller Core and SQLite state machine: VPS 7/7 tests
+- [x] B6-002C/D/E validator, Aider adapter prototype, path verifier: VPS 4/4 tests
+- [x] B6-002F.1 simulation: VPS 4/4 tests and E2E simulation PASS
+- [x] B6-002F.2 audit/recovery prototype: VPS 6/6 tests
+- [x] B6-002G CLI/offline/API/non-interactive dry-run diagnostics: successful non-interactive dry-run
+- [x] B6-002H.1 owner-supervised coding pilot: Aider 9s; 2/2 unit tests; 10 assertions; protected source unchanged; 0 commits
+- [ ] B6-003 Integrated Agent Execution: not started
+- [ ] Integrate actual execution with state transitions and audit, not simulated states
+- [ ] Strengthen verification of ignored/untracked files, Aider metadata, symlinks and protected paths
+- [ ] Add authenticated owner review and robust process termination/recovery before unattended mode
+- [ ] Confirm current GitHub ruleset still has 9 required checks before any integration PR
+- [ ] Keep autonomous merge, deploy and production modification disabled

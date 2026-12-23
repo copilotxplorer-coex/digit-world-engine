@@ -402,3 +402,15 @@ Legend: `[x]` verified complete; `[ ]` pending; `[~]` implemented/claimed but ne
 - [ ] Add authenticated owner review and robust process termination/recovery before unattended mode
 - [ ] Confirm current GitHub ruleset still has 9 required checks before any integration PR
 - [ ] Keep autonomous merge, deploy and production modification disabled
+
+## B6-003 Integrated Agent Execution Closure (Owner-approved)
+- [x] B6-003B Integrated Controller and SQLite state machine: VPS 5/5.
+- [x] B6-003C Workspace Manager 5/5 and Controller integration 4/4.
+- [x] B6-003D Verification Hardening 6/6; controlled safety 3/3; fake Aider integration 5/5.
+- [x] B6-003E Reliability 4/4, regression 12/12, failure injection 10/10 (five imported), audit 9/9 (five imported), consistency 5/5.
+- [x] B6-003F Synthetic fake-Aider E2E 1/1 PASS.
+- [x] B6-003G Real Aider supervised synthetic pilot: 1 attempt; 2/2 unittest PASS; Controller COMPLETED after explicit owner approval; 7 audit events.
+- [x] Confirm only test fixture source changed; Git HEAD unchanged; no remote, commit, push, merge or deploy.
+- [ ] Documentation PR: verify 9/9 required checks and trusted-integrity; owner merge only.
+- [ ] Future separate scope: authenticated owner approval evidence, audit/controller reconciliation, stronger OS and credential isolation before unattended coding.
+- [ ] Autonomous commit/push/merge/deploy and production modifications remain prohibited.

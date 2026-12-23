@@ -828,3 +828,22 @@ Coding model: openrouter/qwen/qwen3-coder-next. OpenRouter key remains outside t
 
 ### Next milestone
 B6-003 Integrated Agent Execution: task JSON -> validator -> separate workspace -> Aider -> strict changed-file/metadata verification -> allowlisted tests -> audit -> owner review. Fail closed on unexpected files, ignored/untracked changes, process interruption, or missing evidence. No automatic merge/deploy.
+
+## B6-003 Integrated Agent Execution Closure (Owner-approved)
+Status: Technical acceptance PASS; owner accepted the supervised MVP; pilot Controller task COMPLETED. Documentation PR/merge still pending.
+Scope: Synthetic local Git fixture only. This is not evidence of a production Digit World Engine source change or unattended execution.
+### Verified VPS evidence
+- Controller/task validation, local clone from origin/main reference, isolated workspace, Aider 0.86.2 with openrouter/qwen/qwen3-coder-next, changed-file verification, unittest, audit and owner review exercised.
+- B6-003B Controller 5/5; B6-003C workspace 5/5 and integration 4/4; B6-003D verifier 6/6, controlled gates 3/3, fake Aider 5/5.
+- B6-003E reliability 4/4; reliability regression 12/12; failure injection 10/10 including five imported fake-Aider tests; audit integration 9/9 including five imported tests; consistency 5/5.
+- B6-003F fake-Aider E2E 1/1 PASS on VPS.
+- B6-003G supervised real Aider pilot task b6-003g-pilot-001: Controller COMPLETED, 1 attempt, 7 Controller audit events, owner approval accepted.
+- Synthetic pilot base SHA 361e5d23aa3263db36669b46fee1711409eda529; Aider exit 0, test exit 0; 2/2 unittest tests PASS; only tests/test_pilot_smoke.py modified as tracked source. .gitignore contained .aider*; ignored Aider histories/cache present.
+- Workspace had no Git remote, Git HEAD unchanged, no autonomous commit/push/merge/deploy. Controller and execution audit were both AWAITING_REVIEW before owner approval; Controller later transitioned to COMPLETED.
+- Documentation baseline: origin/main 38fc45a92a81bfa95eb03458254ba08b5ea22bc3 (PR #27 merge of B6-002 docs).
+### Boundaries and remaining work
+- Practical Security Level 1 only: local clone is not OS-level sandbox; credential isolation and unattended coding not authorized.
+- Audit execution_evidence remains AWAITING_REVIEW after owner-approved Controller COMPLETED; consistency classifier requires separate owner approval evidence. Do not misreport both states as identical after closure.
+- Audit and Controller writes are not one atomic transaction; manual reconciliation required for interrupted or orphaned states. No automatic retry.
+- This closes B6-003 supervised MVP only. Further production integration, unattended operation, OS sandbox and authenticated owner approval evidence are separate future work.
+- Autonomous commit, push, merge, deploy, and production modifications remain PROHIBITED.
